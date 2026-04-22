@@ -226,6 +226,58 @@ The same `Asset` record can be *both* bookable and tracked — for example a
 portable monitor that is permanently assigned to a desk on a floor plan still
 has a serial number and warranty fields.
 
+## Bulk-assigning users to assets
+
+When you have many assets to assign at once, use the **Bulk assign users**
+button rather than adding each user one at a time.
+
+**Where to find it:**
+
+- *Admin → Buildings → [a building]* — **Bulk assign users** button in the
+  page header.
+- *Admin → Assets* — **Bulk assign users** button above the asset table
+  (SUPER_ADMIN only).
+
+### CSV format
+
+```csv
+ASSET_ID,USER_EMAIL,IS_PRIMARY
+<asset-uuid>,jane.smith@example.com,true
+<asset-uuid>,john.doe@example.com,false
+```
+
+| Column | Required | Notes |
+|---|---|---|
+| `ASSET_ID` | ✓ | The Roomer asset UUID. |
+| `USER_EMAIL` | ✓ | Must match an existing Roomer user account. |
+| `IS_PRIMARY` | | `true` or `false`. Defaults to `false`. Only one user per asset can hold the primary flag — setting a new primary clears any existing one. |
+
+### Getting asset IDs
+
+In the **Bulk assign users** dialog on a building page, click **Download
+[building] assets**. This exports a pre-populated CSV of all assets in the
+building with their current `USER_EMAIL` assignments (blank for unassigned
+assets). Fill in or update the emails and re-upload.
+
+On the Assets page (no building context), download the blank template and
+fill in asset IDs manually, or retrieve them via
+`GET /api/v1/assets/user-assignments/export?buildingId=<id>`.
+
+### Preview and errors
+
+The dialog shows a row-by-row preview before importing. Rows with missing or
+invalid fields are flagged as errors and **skipped** — valid rows still
+import. After import, a result screen shows the success count and lists any
+failures by row with an error reason (e.g. `User not found`,
+`Asset not found`).
+
+### Clearing all assignments on a floor
+
+On the building detail page, each floor card has a **Clear assignments**
+button (user-minus icon). After confirmation, this removes every permanent
+user assignment from every asset on that floor and resets their booking
+status to `OPEN`. The action cannot be undone.
+
 ## What's next
 
 - Point users at a new floor — see [[Users Groups and Permissions]].

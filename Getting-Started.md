@@ -6,19 +6,25 @@ haven't installed it yet, jump to [[Development Setup]] (for local work) or
 
 ## First login
 
-Out of the box the API seeds a super-admin account:
+The seed step creates a super-admin account using the `SEED_ADMIN_EMAIL` and
+`SEED_ADMIN_PASSWORD` environment variables. If you didn't set them:
 
-| Email | Password |
-|---|---|
-| `admin@roomer.local` | `admin123` |
+- **Email:** `admin@roomer.local` (the default)
+- **Password:** a random value generated at seed time — check the API logs:
+  ```
+  docker compose logs api | grep "seed"
+  # or, for dev:
+  pnpm --filter api db:seed
+  ```
+  The generated password is printed once to stdout.
 
 Sign in, then **change the password immediately** from the user menu in the
 top-right corner.
 
-If you started with `SEED_DEMO_DATA=true`, there's also a regular user
-(`user@roomer.local` / `user123`) and a demo building ("Acme HQ") with a floor,
-two zones and six desks — handy for poking around without setting everything up
-by hand.
+If you started with `SEED_DEMO_DATA=true`, there is also a regular test user
+(`user@roomer.local`, password from `SEED_USER_PASSWORD` or logged if unset)
+and a demo building ("Acme HQ") with a floor, two zones and six desks — handy
+for exploring the UI without setting everything up by hand.
 
 ## The layout
 
@@ -69,8 +75,11 @@ A good order to follow when you're setting up a fresh instance:
 3. **Configure SMTP** (*Admin → Settings → Email*) so booking confirmations
    and queue notifications actually go out. There's a *Send test email*
    button to verify it. See [[Email Notifications]].
-4. **Configure SSO** if you want it (OIDC / SAML / LDAP) — see
+4. **Configure SSO** if you want it (OIDC / SAML / LDAP / SCIM) — see
    [[Enterprise Auth]]. You can skip this and stay on local passwords.
+   If you enable an SSO provider, also visit *Settings → Authentication →
+   Login Display* to set the default provider and decide whether to show a
+   provider selector or auto-redirect users.
 5. **Create your first building** — see [[Buildings and Floors]].
 6. **Add a floor** under that building and upload a floor plan (PNG, JPG,
    PDF or DXF).

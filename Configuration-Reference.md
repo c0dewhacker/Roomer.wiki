@@ -30,6 +30,7 @@ state.
 | `NODE_ENV` | `development` | One of `development`, `production`, `test`. Controls logging format (pretty vs JSON), CSP, and defaults for `COOKIE_SECURE`, `TRUST_PROXY`, `ALLOW_BEARER_AUTH`, `SWAGGER_ENABLED`. |
 | `CORS_ORIGIN` | `http://localhost:5173` | Exact origin of the web app. Must be a valid URL; `*` is rejected. With `credentials: true` the browser refuses wildcards anyway. |
 | `APP_URL` | `http://localhost:5173` | Public URL used for OIDC redirect-URI validation and the links rendered into emails. Match your actual public origin. |
+| `API_PUBLIC_URL` | `http://localhost:3001` | Public URL of the API itself. Used to render the SCIM endpoint base URL shown in *Admin → Settings → SCIM Provisioning*. Set to your public API URL (e.g. `https://roomer.example.com` if the API is proxied under the same domain, or `https://api.roomer.example.com` if separate). |
 | `PORT` | `3001` | Fastify listen port. |
 | `HOST` | `0.0.0.0` | Fastify bind address. Leave as `0.0.0.0` inside containers. |
 
@@ -67,9 +68,16 @@ All SMTP settings are read per-job by the notification worker — see
 
 ### Data seeding
 
+The seed script (`prisma db seed`) always runs a **core seed** (admin account +
+blank organisation) and optionally a **demo seed** (sample building, floor,
+zones, desks, and test user).
+
 | Variable | Default | Notes |
 |---|---|---|
-| `SEED_DEMO_DATA` | `false` | When `"true"`, the seed script populates a demo organisation with buildings/floors/zones/desks and a test user on top of the admin seed. The admin user (`admin@roomer.local` / `admin123`) is seeded regardless. Set to `false` before first production boot. |
+| `SEED_ADMIN_EMAIL` | `admin@roomer.local` | Email address for the super-admin account created by the core seed. |
+| `SEED_ADMIN_PASSWORD` | *(random)* | Password for the super-admin account. If unset, a cryptographically random password is generated at seed time and printed **once** to stdout — check the container logs. |
+| `SEED_DEMO_DATA` | `false` | When `"true"`, runs the demo seed: renames the organisation to "Acme Corp", creates building "Acme HQ" with a floor, two zones and six sample desks, and creates a test user. Set to `false` before any real production boot. |
+| `SEED_USER_PASSWORD` | *(random)* | Password for the demo test user (`user@roomer.local`). Only used when `SEED_DEMO_DATA=true`. Same random-fallback behaviour as `SEED_ADMIN_PASSWORD`. |
 
 ## Web environment variables (`apps/web`)
 
@@ -110,7 +118,10 @@ environment.
 | `APP_ORIGIN` | `http://localhost` | Used as both `CORS_ORIGIN` and `APP_URL` on the API container. Set to your HTTPS URL in production. |
 | `COOKIE_SECURE` | `true` | Passed through to the API. |
 | `EMAIL_FROM` | `noreply@roomer.local` | Passed through to the API. |
+| `SEED_ADMIN_EMAIL` | `admin@roomer.local` | Passed to the API seed step. See **Data seeding** above. |
+| `SEED_ADMIN_PASSWORD` | *(random)* | Passed to the API seed step. If unset, a random password is printed to the API logs. |
 | `SEED_DEMO_DATA` | `false` | Passed through to the API's seed step. |
+| `SEED_USER_PASSWORD` | *(random)* | Passed to the API seed step. Only relevant when `SEED_DEMO_DATA=true`. |
 | `WEB_PORT` | `8999` | Host port mapped to the web container's port 80. Set to `80` if you want the web app on the standard port directly. |
 
 ## Ports and exposed services
@@ -169,6 +180,8 @@ require a restart. The API caches aggressively but invalidates on save.
 |---|---|---|
 | **Branding** | *Admin → Settings → Branding* | App name, logo, favicon, primary colour. Logo/favicon files land under `FILE_STORAGE_PATH/branding/`. |
 | **Authentication** | *Admin → Settings → Authentication* | OIDC / SAML / LDAP configuration, group mappings. See [[Enterprise Auth]]. |
+| **Login Display** | *Admin → Settings → Authentication → Login Display* | Default login provider; whether to show the provider selector or auto-redirect users to the default. See [[Enterprise Auth#login-page-display]]. |
+| **SCIM Provisioning** | *Admin → Settings → Authentication → SCIM Provisioning* | Enable/disable SCIM; generate or revoke the bearer token used by the IdP. See [[Enterprise Auth#scim-20-provisioning]]. |
 | **SMTP test** | *Admin → Settings → Email* | "Send test email" button — doesn't persist anything, just calls `sendEmail()` against the env-configured relay. |
 
 ## What's deliberately not configurable

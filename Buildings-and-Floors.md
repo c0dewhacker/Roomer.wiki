@@ -70,7 +70,21 @@ you want on the canvas. The floor record has a `displayScale` value
 (0.1 – 10.0). Use the zoom controls in the floor editor to adjust it; it's
 persisted via `PATCH /floors/:id/floor-plan/transform`.
 
-## 4. What's next
+## 4. Bulk-assign users to assets
+
+Once assets are on a floor, assign them to users without opening each asset
+individually. On the building detail page:
+
+- **Bulk assign users** (button in the page header) — opens a CSV upload
+  dialog. Download a pre-populated CSV of the building's assets with current
+  assignments, fill in or update the `USER_EMAIL` column, and re-upload.
+  See [[Zones and Assets#bulk-assigning-users-to-assets]] for the full format.
+
+- **Clear floor assignments** (user-minus icon on each floor card) — removes
+  every permanent user assignment from every asset on that floor in one
+  action, resetting their booking status to `OPEN`. Requires confirmation.
+
+## 5. What's next
 
 With a floor in place you normally:
 

@@ -85,19 +85,30 @@ pnpm --filter api db:migrate   # apply all pending Prisma migrations
 pnpm --filter api db:seed      # seed the core organisation + admin user
 ```
 
-The core seed always creates:
+The core seed always creates a super-admin account and a blank organisation.
+The admin credentials come from your environment:
+
+| Variable | Default | Notes |
+|---|---|---|
+| `SEED_ADMIN_EMAIL` | `admin@roomer.local` | Admin email. |
+| `SEED_ADMIN_PASSWORD` | *(random — printed to stdout)* | Set this in `apps/api/.env` before seeding so you know the password. |
 
 | Resource | Value |
 |---|---|
-| Admin login | `admin@roomer.local` / `admin123` |
+| Admin email | value of `SEED_ADMIN_EMAIL` |
+| Admin password | value of `SEED_ADMIN_PASSWORD` (printed to stdout if unset) |
 | Organisation | "My Organisation" (slug `default`) |
 
-If you want some demo content (a building, a floor, six desks across two zones,
-and a regular `user@roomer.local` / `user123` account), set:
+For demo content (building "Acme HQ", a floor, six desks across two zones,
+and a test user at `user@roomer.local`), set `SEED_DEMO_DATA=true` in your
+`apps/api/.env`, then re-run:
 
 ```bash
-SEED_DEMO_DATA=true pnpm --filter api db:seed
+pnpm --filter api db:seed
 ```
+
+The `SEED_USER_PASSWORD` variable controls the demo test user's password
+(same random-fallback behaviour as `SEED_ADMIN_PASSWORD`).
 
 Both seeds are idempotent (upsert on stable slug/email), so running them again
 on an existing database is safe.
@@ -125,8 +136,9 @@ pnpm --filter api dev    # Fastify on http://localhost:3001
 pnpm --filter web dev    # Vite on   http://localhost:5173
 ```
 
-Open **http://localhost:5173** and sign in with `admin@roomer.local` /
-`admin123`.
+Open **http://localhost:5173** and sign in with the admin credentials you
+set in `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (or check the seed output
+if you left them unset).
 
 The Vite dev server proxies `/api` to `http://localhost:3001` (see
 `apps/web/vite.config.ts`), so cookies and CORS work out of the box.

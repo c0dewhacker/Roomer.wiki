@@ -20,12 +20,12 @@ day-to-day operation.
 
 | Page | What's inside |
 |---|---|
-| [[Buildings and Floors]] | Creating your first building, adding floors, uploading floor plans (PNG, JPG, PDF, DXF). |
-| [[Zones and Assets]] | Placing desks/assets on the canvas, zones, zone groups, asset categories. |
+| [[Buildings and Floors]] | Creating your first building, adding floors, uploading floor plans (PNG, JPG, PDF, DXF), bulk-assigning users to assets. |
+| [[Zones and Assets]] | Placing desks/assets on the canvas, zones, zone groups, asset categories, bulk assignment CSV. |
 | [[Users Groups and Permissions]] | Role hierarchy, creating groups, building/floor access, floor managers, assigning users to desks. |
 | [[Booking and Queue]] | How bookings, the waitlist queue, zone-group conflicts, permanent assignments and availability windows work. |
-| [[Bulk CSV Import]] | CSV format and examples for importing buildings, floors, zones and assets in one shot. |
-| [[Enterprise Auth]] | Enabling and configuring LDAP, OIDC and SAML including group mapping. |
+| [[Bulk CSV Import]] | CSV format and examples for importing buildings, floors, zones, assets, and bulk user assignments. |
+| [[Enterprise Auth]] | Enabling and configuring LDAP, OIDC, SAML, SCIM provisioning, multi-provider login display. |
 | [[Email Notifications]] | SMTP configuration and which events send which emails. |
 | [[Reports and Leases]] | Booking reports (admin) and per-building lease management with document uploads. |
 

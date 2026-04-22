@@ -33,8 +33,10 @@ any endpoint that requires `USER` also admits `SUPER_ADMIN`.
 | `USER` | Sign in, view buildings/floors they have access to, book assets, manage their own bookings and queue entries. |
 | `SUPER_ADMIN` | Everything. Bypasses all access groups, can manage users, groups, settings, buildings, leases, reports. There's no higher role. |
 
-The out-of-the-box seed creates one `SUPER_ADMIN`:
-`admin@roomer.local` / `admin123`. Change the password at first login.
+The seed creates one `SUPER_ADMIN` at `admin@roomer.local` (or the value of
+`SEED_ADMIN_EMAIL`). The password is taken from `SEED_ADMIN_PASSWORD` — if that
+variable is not set, a random password is generated and printed to the API
+logs at seed time. Change it at first login.
 
 ### Creating and editing users
 
@@ -170,10 +172,33 @@ users untouched.
 ### Group mapping from SSO
 
 OIDC, SAML and LDAP configs all support `groupMappings` — a list of
-`{ provider: "<upstream group>", group: "<Roomer group id>" }` pairs. At
-login time the user's group memberships are set from the upstream identity
-provider (adds and removes). See [[Enterprise Auth]] for configuration
-details.
+`{ idpGroup: "<upstream group>", roomerGroupId: "<Roomer group id>" }` pairs.
+
+At every login the user's memberships in **mapped groups** are
+**fully reconciled**:
+
+- Users are **added** to mapped groups whose upstream equivalent is present in
+  the assertion.
+- Users are **removed** from mapped groups whose upstream equivalent is no
+  longer present — this prevents privilege accumulation if someone's upstream
+  group membership changes.
+- Group memberships you set manually in Roomer for **non-mapped groups** are
+  left untouched.
+
+The reconciliation also re-derives the user's global role from their current
+group memberships, so a role granted by a group mapping can be **downgraded**
+if the user is removed from that group upstream.
+
+See [[Enterprise Auth]] for per-provider configuration details.
+
+### SCIM provisioning
+
+For automated, real-time user and group sync from an IdP (Okta, Azure AD,
+OneLogin, etc.), use **SCIM 2.0** provisioning instead of (or alongside)
+group mappings. SCIM operates independently of the login flow — it can
+create, update and deactivate users without requiring a login event.
+
+See [[Enterprise Auth#scim-20-provisioning]] for setup instructions.
 
 ## Putting it together — common setups
 

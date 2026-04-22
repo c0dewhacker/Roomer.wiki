@@ -70,14 +70,23 @@ The API container automatically:
 
 1. Runs `prisma migrate deploy` so the schema is always up to date.
 2. Runs the idempotent seed (`seed.js`) which creates the default organisation
-   and the super-admin account: **`admin@roomer.local` / `admin123`**.
+   and the super-admin account using `SEED_ADMIN_EMAIL` (default:
+   `admin@roomer.local`) and `SEED_ADMIN_PASSWORD`.
 
-Open `http://<your-host>:${WEB_PORT}` and sign in. **Change the admin password
-immediately** via the profile menu.
+If `SEED_ADMIN_PASSWORD` is **not** set in your `.env`, a random password is
+generated and printed once to the API container logs:
 
-If you want the starter demo content (building, floor, desks, a test user),
-set `SEED_DEMO_DATA=true` in your `.env` before first start. (For an existing
-deployment, run `docker compose exec api node seed.js` with that var set.)
+```bash
+docker compose logs api | grep "seed"
+```
+
+Set `SEED_ADMIN_PASSWORD` in your `.env` before first start to use a known
+password instead. Either way, **change it immediately** after first login via
+the profile menu.
+
+If you want starter demo content (building, floor, desks, a test user), set
+`SEED_DEMO_DATA=true` in your `.env` before first start. (For an existing
+deployment, run `docker compose exec api npx prisma db seed` with that var set.)
 
 ## Build from source
 
@@ -179,7 +188,7 @@ downward migrations are **not** automated.
 - [ ] `APP_ORIGIN` is set to your **full public URL** (scheme included).
 - [ ] `COOKIE_SECURE=true` and you're serving Roomer over HTTPS.
 - [ ] `TRUST_PROXY=true` on the API (set by the compose file already).
-- [ ] Admin password has been changed from `admin123`.
+- [ ] Admin password changed at first login (set `SEED_ADMIN_PASSWORD` in `.env`, or check the API logs for the generated value).
 - [ ] `uploads_data` and `postgres_data` volumes are on durable storage with
       backups.
 - [ ] SMTP configured to your real relay, not Mailpit.

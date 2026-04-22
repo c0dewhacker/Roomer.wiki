@@ -127,6 +127,59 @@ Each row is attempted independently; failures are returned with the row
 number and an error message. Successful rows are not rolled back when others
 fail — fix the broken rows and re-run.
 
+## User assignment import
+
+Use this when you want to bulk-assign users to existing bookable assets
+without editing each one individually.
+
+**Where to find it:**
+
+- *Admin → Buildings → [building] → **Bulk assign users*** — pre-loaded with
+  the building's assets; download a pre-populated CSV to start.
+- *Admin → Assets → **Bulk assign users*** — no building filter; download the
+  blank template and fill in asset IDs.
+
+### Endpoint
+
+`POST /api/v1/assets/user-assignments/bulk` — body
+`{ rows: [{ assetId, userEmail, isPrimary? }] }`, SUPER_ADMIN only.
+Max **5000 rows** per request.
+
+### Columns
+
+| Column | Required | Accepted values |
+|---|---|---|
+| `ASSET_ID` | ✓ | UUID of an existing Roomer asset. |
+| `USER_EMAIL` | ✓ | Email of an existing Roomer user. |
+| `IS_PRIMARY` | | `true` / `false` / `1` / `yes`. Defaults to `false`. Setting a new primary clears the previous one for that asset. |
+
+### Template
+
+```csv
+ASSET_ID,USER_EMAIL,IS_PRIMARY
+<asset-uuid>,jane.smith@example.com,true
+<asset-uuid>,john.doe@example.com,false
+```
+
+Download **[building] assets** in the dialog to get a pre-populated version
+with asset IDs and current assignments already filled in.
+
+### Behaviour
+
+- Each row is attempted independently; rows that fail (unknown asset, unknown
+  user) are returned with a row number and reason.
+- Successful rows **upsert** — running the same assignment twice is safe.
+- Removing a user is not supported via this CSV; use the per-asset UI or the
+  `DELETE /api/v1/assets/:id/user-assignments/:userId` endpoint.
+
+### Clearing all assignments on a floor
+
+To wipe a floor's assignments in bulk, use the **Clear assignments** button
+(user-minus icon) on each floor card in *Admin → Buildings → [building]*.
+This calls `DELETE /api/v1/assets/user-assignments/by-floor/:floorId`.
+
+---
+
 ## General tips
 
 - Excel will mangle leading zeros (`001`, `02-A`) — if you use those, save

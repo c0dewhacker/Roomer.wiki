@@ -228,6 +228,46 @@ attribute — configure *Group Attribute* to that attribute name instead.
   directory unless explicitly requested, and some directories (non-AD) use a
   different attribute. Try `group` or `isMemberOf`.
 
+## LDAP directory sync
+
+In addition to authenticating individual logins, Roomer can bulk-sync your
+entire LDAP/AD directory into local user accounts on demand. This is useful
+for pre-populating users before they first log in and for deactivating
+accounts removed from the directory.
+
+### Running a sync
+
+From *Admin → Settings → Authentication → LDAP*, click **Sync now**. The
+button calls `POST /api/v1/settings/auth-config/ldap/sync` (SUPER_ADMIN
+only). The response contains a result object:
+
+```json
+{ "data": { "created": 12, "updated": 45, "deactivated": 3, "skipped": 2, "errors": [] } }
+```
+
+| Field | Meaning |
+|---|---|
+| `created` | New users provisioned from LDAP entries. |
+| `updated` | Existing users whose `displayName` or `accountStatus` was refreshed. |
+| `deactivated` | Users blocked because `deactivateMissing` is enabled and they were absent from the sync results. |
+| `skipped` | Entries with no email value — ignored silently. |
+| `errors` | Per-entry errors (DN + message) that didn't stop the overall sync. |
+
+### Sync-specific configuration fields
+
+These fields are part of the LDAP config stored in *Admin → Settings → Authentication → LDAP* and extend the login-only config above.
+
+| Field | Default | Notes |
+|---|---|---|
+| **Sync Base DN** | Same as *Search Base* | DN to use as the root of the sync search. Set to a broader base if your sync scope differs from your login search base. |
+| **Sync Filter** | `(objectClass=person)` | LDAP filter applied during sync. Use `(&(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))` to restrict AD sync to enabled accounts. |
+| **Sync Scope** | `sub` | `sub` — full subtree search; `one` — one level below Sync Base only. |
+| **Deactivate missing** | off | When enabled, any `LDAP`-provider user in Roomer who is *absent* from the sync results is marked `BLOCKED`. Useful for reflecting terminations automatically. Only acts when the sync returns at least one entry, to guard against accidental mass-deactivation from a misconfigured filter. |
+
+Group mappings configured under **LDAP → Group Mappings** are applied during
+sync exactly as they are at login time — users are added to or removed from
+mapped Roomer groups based on their LDAP group attribute values.
+
 ## Mixing providers
 
 You can enable any combination. In practice:
@@ -240,5 +280,88 @@ You can enable any combination. In practice:
   (`admin@roomer.local`) keeps a local password so you can still get in if
   SSO is broken.
 
-There is no limit on the number of enabled providers — the login page shows
-an LDAP/local password form plus a button per enabled SSO provider.
+There is no limit on the number of enabled providers. How they are presented
+on the login page depends on the **Login Display** settings — see the section
+below. With the default "show provider selector" on, the login page shows
+all enabled providers together (credential form + a button per SSO provider).
+With it off, users go directly to the configured default.
+
+## Login page display
+
+Once you have providers configured, control how the login page presents them
+from *Admin → Settings → Authentication → Login Display*:
+
+| Setting | What it does |
+|---|---|
+| **Default provider** | The provider to use when users arrive. When the selector is hidden and the default is `oidc` or `saml`, users are automatically redirected to the IdP without ever seeing the login form. |
+| **Show provider selector** | When on (the default), the login page shows all enabled providers together — credential form plus a button per SSO provider. When off, users go straight to the default provider. |
+
+### URL fallbacks
+
+Force a specific provider regardless of the default by appending
+`?login_provider=` to the login URL:
+
+| URL | Effect |
+|---|---|
+| `/login?login_provider=local` | Local password form, regardless of default. |
+| `/login?login_provider=ldap` | LDAP credential form. |
+| `/login?login_provider=oidc` | Redirect directly to the OIDC IdP. |
+| `/login?login_provider=saml` | Redirect directly to the SAML IdP. |
+
+This is useful for **break-glass access** — bookmark
+`/login?login_provider=local` as a local admin fallback so you can always
+log in even when SSO is the default (or broken).
+
+## SCIM 2.0 provisioning
+
+SCIM (System for Cross-domain Identity Management) lets an upstream identity
+provider — Okta, Azure AD / Entra ID, OneLogin, and others — push user and
+group changes into Roomer automatically: create accounts, update display
+names, deactivate users, and manage group memberships without any manual
+steps.
+
+### Enabling SCIM
+
+1. *Admin → Settings → Authentication → SCIM Provisioning*.
+2. Click **Generate token**. Copy the token — it is shown **once**.
+3. Configure your IdP with:
+   - **Base URL**: `{API_PUBLIC_URL}/scim/v2` (shown in the settings panel).
+   - **Authentication**: Bearer token — paste the value you just copied.
+4. Run an on-demand sync in the IdP to verify the connection.
+
+> Set `API_PUBLIC_URL` in the API's environment to your public API URL so
+> the endpoint shown in the admin panel is correct.
+
+### What SCIM covers
+
+| Operation | Endpoint |
+|---|---|
+| List / filter users | `GET /scim/v2/Users` |
+| Create user | `POST /scim/v2/Users` — auto-provisions the user (`provider = OIDC`) |
+| Update user (full replace) | `PUT /scim/v2/Users/:id` |
+| Update user (partial) | `PATCH /scim/v2/Users/:id` — supports `active`, `displayName`, `emails` |
+| Deprovision user | `DELETE /scim/v2/Users/:id` — marks the user `BLOCKED`, does not delete the record (returns 204) |
+| List / filter groups | `GET /scim/v2/Groups` |
+| Create group | `POST /scim/v2/Groups` — creates a Roomer access group |
+| Patch group | `PATCH /scim/v2/Groups/:id` — add/remove members, rename (returns 204) |
+| Delete group | `DELETE /scim/v2/Groups/:id` — deletes the Roomer group |
+
+Discovery endpoints (`ServiceProviderConfig`, `ResourceTypes`, `Schemas`)
+are also available for IdPs that need them.
+
+**Limitations:** list/filter requests return a maximum of 200 results. SCIM
+bulk operations (`/Bulk`) and sort (`sortBy`/`sortOrder`) are not implemented.
+Supported filter attributes are `userName`, `emails.value`, `externalId`, and
+`displayName` for users; `displayName` and `externalId` for groups.
+
+### Token management
+
+Tokens are stored as SHA-256 hashes — the plaintext is unrecoverable after
+generation. To rotate:
+
+1. *Admin → Settings → SCIM Provisioning → **Revoke token***.
+2. Click **Generate token** to issue a new one.
+3. Update the IdP configuration.
+
+Revoking a token also disables SCIM (all requests return `401`) until a new
+token is generated.
