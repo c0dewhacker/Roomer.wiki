@@ -221,6 +221,56 @@ Two env vars control the booking horizon:
 Users can still book outside working hours by adjusting the picker — these
 are defaults, not hard bounds.
 
+## Floor availability subscriptions
+
+Users can subscribe to a floor (and optionally specific zones within it) to
+receive a `FLOOR_AVAILABLE` email whenever a desk on that floor becomes free
+on a given date. This is distinct from the per-asset queue: subscriptions are
+floor-wide, not tied to a specific booking or time slot.
+
+### Subscribing
+
+Open a floor plan and click **Subscribe** (bell icon in the floor header).
+
+- **Floor-only** — get notified whenever any desk on the floor is freed.
+- **Zone-filtered** — optionally pick one or more zones; notifications are only
+  sent when a desk in one of those zones becomes free.
+
+A **30-minute cooldown** applies per subscription: if multiple desks free up
+in a short burst, you receive at most one email per 30 minutes. This prevents
+notification storms when, for example, a block booking is cancelled.
+
+### When notifications fire
+
+`FLOOR_AVAILABLE` is enqueued when:
+
+- A **booking is cancelled** (user-initiated or admin-initiated) and the freed
+  slot is on the same date as the cancellation.
+- A **promoted queue entry expires** without being claimed — the now-free slot
+  fans out to floor subscribers.
+- An asset is explicitly **made available** by an admin
+  (`POST /api/v1/assets/:id/make-available`).
+
+The fan-out respects zone filters: if your subscription includes zones, you
+only get notified when the freed asset is in one of those zones. If your
+subscription has no zone filter, any freed desk on the floor triggers a
+notification.
+
+### Managing subscriptions
+
+- *Sidebar → My Subscriptions* lists all your active floor subscriptions. You
+  can remove any of them here.
+- Deleting a floor or zone removes related subscriptions automatically
+  (cascade delete).
+
+### API endpoints
+
+| Method & path | Purpose |
+|---|---|
+| `GET /api/v1/subscriptions` | List the current user's floor subscriptions. |
+| `POST /api/v1/subscriptions` | Subscribe to a floor (`{ floorId, zoneIds? }`). |
+| `DELETE /api/v1/subscriptions/:id` | Unsubscribe. |
+
 ## API summary
 
 | Method & path | Purpose |
@@ -235,6 +285,9 @@ are defaults, not hard bounds.
 | `POST /api/v1/queue` | Join the queue for an asset/slot. |
 | `DELETE /api/v1/queue/:id` | Leave the queue. |
 | `POST /api/v1/queue/:id/claim` | Claim a promoted asset (becomes a booking). |
+| `GET /api/v1/subscriptions` | List floor subscriptions. |
+| `POST /api/v1/subscriptions` | Subscribe to a floor. |
+| `DELETE /api/v1/subscriptions/:id` | Unsubscribe from a floor. |
 | `GET /api/v1/bookings/report` | Admin report (see [[Reports and Leases]]). |
 
 All endpoints enforce JWT authentication; floor availability is public to any

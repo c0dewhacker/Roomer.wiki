@@ -16,3 +16,6 @@
 - [Enterprise Auth](Enterprise-Auth)
 - [Email Notifications](Email-Notifications)
 - [Reports and Leases](Reports-and-Leases)
+
+**Developer**
+- [REST API](REST-API)

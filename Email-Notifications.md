@@ -90,25 +90,91 @@ Common errors:
   relay will send as. SendGrid / SES / most corporate relays require the
   `From` domain to be configured in advance.
 
-## Email layout
+## Default email layout
 
-Every template uses the same minimal inline-CSS wrapper (~15 lines of
-styles): a white card on a light-grey background, with a purple
-call-to-action button. Customisation is **not** a runtime feature yet — text
-and styles are hard-coded in
-[`apps/api/src/lib/mailer.ts`](../apps/api/src/lib/mailer.ts). Patch the
-file and rebuild the image if you want to re-brand.
+Every built-in template uses the same minimal inline-CSS wrapper: a white
+card on a light-grey background with a purple call-to-action button. The
+defaults are rendered by helper functions in
+[`apps/api/src/lib/mailer.ts`](../apps/api/src/lib/mailer.ts) and are used
+as the fallback when no custom template has been saved for a given type.
 
-| Template | Subject line | Key content |
+| Notification type | Default subject | Key content |
 |---|---|---|
-| `renderBookingConfirmed` | `Booking confirmed — <asset>` | Asset + zone + floor, start/end, notes, CTA to the booking page. |
-| `renderBookingCancelled` | `Booking cancelled — <asset>` | Was-scheduled time range + link back to *My Bookings*. |
-| `renderQueueJoined` | `You've joined the queue — <asset>` | Your position, wanted period. |
-| `renderQueuePromoted` | `Asset available — claim now! <asset>` | Period + **claim deadline** (2 hours from send). CTA to *My Queue*. |
-| `renderWelcome` | `Welcome to Roomer` | Intro + CTA to the app root. |
+| `BOOKING_CONFIRMED` | `Booking confirmed — <asset>` | Asset, zone, floor, start/end, notes, CTA to the booking page. |
+| `BOOKING_CANCELLED` | `Booking cancelled — <asset>` | Was-scheduled time range, link back to *My Bookings*. |
+| `BOOKING_CANCELLED_BY_ADMIN` | `Booking cancelled by admin — <asset>` | Same as above but with "cancelled by an administrator" copy. |
+| `QUEUE_JOINED` | `You've joined the queue — <asset>` | Queue position, wanted period, link to *My Queue*. |
+| `QUEUE_PROMOTED` | `Asset available — claim now! <asset>` | Period + claim deadline (2 hours). One-click claim link. |
+| `QUEUE_EXPIRED` | `Queue entry expired — <asset>` | Wanted period, link to *My Queue*. |
+| `FLOOR_AVAILABLE` | `Desk available — <floor>` | Floor, zone, asset name, available date, link to the floor plan. |
+| `WELCOME` | `Welcome to Roomer` | Intro + CTA to the app root. |
 
-HTML escaping is applied to every variable so user-provided data
-(display name, asset name, notes, zones) can't introduce markup.
+HTML-escaping is applied to every interpolated value so user-supplied data
+(display names, asset names, notes) can't inject markup.
+
+## Customising templates
+
+*Admin → Settings → Email Templates* lets SUPER_ADMINs override the subject
+line and full HTML body for each notification type at runtime — no code
+change or rebuild required.
+
+### How it works
+
+1. Open *Admin → Settings → Email Templates* and choose a **Notification
+   type** from the dropdown.
+2. The editor loads the current template (custom if one is saved, otherwise
+   the built-in default).
+3. Edit the **Subject line** and **HTML body**. Both support `{{variable}}`
+   placeholders — expand the *Available variables* panel to see which tokens
+   are valid for the selected type.
+4. Click **Save template**. The saved HTML + subject are stored in the
+   `Organisation.emailTemplates` JSON column and override the built-in
+   render function for every future notification of that type.
+
+### Available variables
+
+Variables are rendered at send time — the value in `{{braces}}` is replaced
+with live data from the relevant booking/queue entry/user record. URL
+variables (`bookingUrl`, `queueUrl`, `claimUrl`, `floorUrl`, `appUrl`) are
+inserted verbatim; all others are HTML-escaped.
+
+| Type | Variables |
+|---|---|
+| `BOOKING_CONFIRMED` | `userName`, `userEmail`, `assetName`, `zoneName`, `floorName`, `startsAt`, `endsAt`, `notes`, `bookingUrl`, `appUrl` |
+| `BOOKING_CANCELLED` | `userName`, `userEmail`, `assetName`, `startsAt`, `endsAt`, `bookingsUrl`, `appUrl` |
+| `BOOKING_CANCELLED_BY_ADMIN` | `userName`, `userEmail`, `assetName`, `startsAt`, `endsAt`, `bookingsUrl`, `appUrl` |
+| `QUEUE_JOINED` | `userName`, `userEmail`, `assetName`, `position`, `wantedStartsAt`, `wantedEndsAt`, `queueUrl`, `appUrl` |
+| `QUEUE_PROMOTED` | `userName`, `userEmail`, `assetName`, `wantedStartsAt`, `wantedEndsAt`, `claimDeadline`, `claimUrl`, `appUrl` |
+| `QUEUE_EXPIRED` | `userName`, `userEmail`, `assetName`, `wantedStartsAt`, `wantedEndsAt`, `queueUrl`, `appUrl` |
+| `FLOOR_AVAILABLE` | `floorName`, `zoneName`, `assetName`, `slotDate`, `floorUrl`, `appUrl` |
+| `WELCOME` | `userName`, `userEmail`, `appUrl` |
+
+### Resetting to default
+
+Click **Reset to default** to delete the saved custom template. Future
+notifications will fall back to the built-in render function. The button is
+enabled whenever a custom template is saved for the selected type.
+
+### Test send
+
+Click **Send test email** to send a rendered copy of the current editor
+content (or the saved custom template if no unsaved changes exist) to the
+current admin's email address. The API substitutes realistic placeholder
+values for every variable so you can verify the layout end-to-end without
+triggering a real booking. This calls
+`POST /api/v1/settings/email-templates/:type/test` — test emails arrive with
+a `[TEST]` prefix in the subject line.
+
+### API endpoints
+
+| Method & path | Purpose |
+|---|---|
+| `GET /api/v1/settings/email-templates/:type` | Fetch the active template (custom or default) plus an `isCustom` flag. |
+| `PUT /api/v1/settings/email-templates/:type` | Save a custom `{ subject, html }`. |
+| `DELETE /api/v1/settings/email-templates/:type` | Delete the custom override; reverts to default. |
+| `POST /api/v1/settings/email-templates/:type/test` | Send a test email. Optionally accepts `{ subject, html }` in the body to test unsaved changes. |
+
+All four endpoints require `SUPER_ADMIN` role.
 
 ## Turning email off
 

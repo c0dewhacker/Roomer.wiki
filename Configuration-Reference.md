@@ -179,10 +179,12 @@ require a restart. The API caches aggressively but invalidates on save.
 | Area | Where | What's stored |
 |---|---|---|
 | **Branding** | *Admin → Settings → Branding* | App name, logo, favicon, primary colour. Logo/favicon files land under `FILE_STORAGE_PATH/branding/`. |
+| **Date format** | *Admin → Settings → Organisation* | Display format for all dates and times in the UI. Stored as a format string (e.g. `DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD`). Applied client-side via `dayjs`; API dates are always ISO 8601. |
 | **Authentication** | *Admin → Settings → Authentication* | OIDC / SAML / LDAP configuration, group mappings. See [[Enterprise Auth]]. |
 | **Login Display** | *Admin → Settings → Authentication → Login Display* | Default login provider; whether to show the provider selector or auto-redirect users to the default. See [[Enterprise Auth#login-page-display]]. |
 | **SCIM Provisioning** | *Admin → Settings → Authentication → SCIM Provisioning* | Enable/disable SCIM; generate or revoke the bearer token used by the IdP. See [[Enterprise Auth#scim-20-provisioning]]. |
-| **SMTP test** | *Admin → Settings → Email* | "Send test email" button — doesn't persist anything, just calls `sendEmail()` against the env-configured relay. |
+| **Email** | *Admin → Settings → Email* | SMTP connectivity (host, port, TLS, credentials, from-address). Changes take effect immediately; no restart needed. See [[Email Notifications#smtp-configuration]]. |
+| **Email templates** | *Admin → Settings → Email Templates* | Per-notification-type subject line and full HTML body. Select a template type from the dropdown, edit the subject and HTML, save. A **Reset to default** button restores the built-in template. A **Send test email** button sends a rendered copy (with placeholder data) to the current admin's inbox. See [[Email Notifications#customising-templates]]. |
 
 ## What's deliberately not configurable
 
@@ -196,8 +198,7 @@ rebuild if you really need to.
 - **Default asset placement** — CSV imports drop assets at
   `x=50, y=50, width=3, height=2, rotation=0`.
 - **Bulk-import row caps** — 2000 for global import, 500 for per-floor.
-- **Email templates** — see [[Email Notifications]] for the list and
-  [`mailer.ts`](../apps/api/src/lib/mailer.ts) for the HTML.
+- **Working-hour and advance-booking defaults** — intentionally left out (see above).
 - **LDAP search filter default** — `(mail={{email}})`; override per-deployment
   in the admin UI, not via env.
 - **Working-hour and advance-booking defaults** — the time-picker on the
