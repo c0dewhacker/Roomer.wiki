@@ -189,5 +189,9 @@ In-app notifications live in the `Notification` table and are not
 auto-deleted. There's no pruning worker — if you need a retention policy,
 run a scheduled SQL delete yourself (e.g. from an admin shell container).
 
-The `send-notification` queue itself is pg-boss, which auto-archives
-completed jobs per its own retention settings (default 7 days of archive).
+The `send-notification` queue is backed by pg-boss v12 (PostgreSQL-native),
+which auto-archives completed jobs after 7 days by default. Jobs and the
+in-app `Notification` record they create are both written transactionally
+inside the worker — if the worker has not yet run a job when the API is
+stopped (e.g. during an upgrade), that notification will not be created.
+See [[Production Deployment]] for the 0.3.0 pg-boss schema migration steps.

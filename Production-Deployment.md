@@ -9,7 +9,7 @@ see [[TLS Configuration]].
 
 | Image | Description |
 |---|---|
-| [`c0dewhacker/roomer-api`](https://hub.docker.com/r/c0dewhacker/roomer-api) | Fastify API on Node 22 Alpine. Runs `prisma migrate deploy` and the idempotent seed on startup, then starts the API. |
+| [`c0dewhacker/roomer-api`](https://hub.docker.com/r/c0dewhacker/roomer-api) | Fastify API on Node 24 Alpine. Runs `prisma migrate deploy` and the idempotent seed on startup, then starts the API. |
 | [`c0dewhacker/roomer-web`](https://hub.docker.com/r/c0dewhacker/roomer-web) | Vite production build served by nginx 1.27. Proxies `/api/` to the API service at the URL given in `API_URL`. |
 
 Both images are published as Linux AMD64 and ARM64.
@@ -181,6 +181,58 @@ privileged account once, then downgrade the runtime user).
 Migrations are additive and always idempotent. If you need to roll back,
 restore your Postgres volume from backup before starting the older image —
 downward migrations are **not** automated.
+
+### Upgrading from 0.2.x to 0.3.0 — pg-boss schema reset required
+
+0.3.0 upgrades the internal job queue from **pg-boss v10 to v12**. The two
+versions use incompatible Postgres schemas (v10 schema version 24 vs v12
+schema version 30), and pg-boss v12 cannot auto-migrate the old layout. The
+`pgboss` schema must be reset before the new API container starts.
+
+**What data is at risk**
+
+| Data | At risk? | Notes |
+|---|---|---|
+| Bookings, queue entries, users, floors — all Prisma data | **No** | Lives in your main application tables, untouched. |
+| In-progress `send-notification` jobs | **Yes** | Jobs queued but not yet processed (emails not yet sent, in-app notifications not yet created). Window is typically seconds to a few minutes. |
+| Cron schedules (`expire-claim-deadlines`, `expire-queue-entries`, `prune-revoked-tokens`) | **No** | Re-registered automatically on every API startup. |
+
+**Migration steps**
+
+```bash
+# 1. Take a database backup first (always).
+docker compose exec postgres pg_dump -U roomer roomer > roomer_backup_pre_0.3.0.sql
+
+# 2. Stop the API to prevent new jobs being enqueued.
+docker compose stop api
+
+# 3. Wait a minute for any in-flight send-notification workers to finish,
+#    then drop the old pgboss schema.
+docker compose exec postgres psql -U roomer -d roomer \
+  -c "DROP SCHEMA IF EXISTS pgboss CASCADE;"
+
+# 4. Pull the 0.3.0 images and restart everything.
+docker compose pull
+docker compose up -d
+```
+
+The API will create the fresh pg-boss v12 schema on first start, register all
+workers, and resume normal operation. No further manual steps are needed.
+
+**If zero notification loss is required**
+
+Before step 2, export any pending `send-notification` jobs so you can
+re-enqueue them after the upgrade:
+
+```bash
+docker compose exec postgres psql -U roomer -d roomer -t -A -F',' \
+  -c "SELECT data FROM pgboss.job WHERE name = 'send-notification' AND state = 'created';" \
+  > pending_notifications.json
+```
+
+After bringing up 0.3.0, call `POST /api/v1/internal/requeue` for each
+exported payload — or simply accept the small notification gap, since all
+underlying booking and queue records are intact.
 
 ## Production checklist
 

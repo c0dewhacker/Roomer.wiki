@@ -163,13 +163,15 @@ header to bypass limits.
 ## Background worker schedules
 
 Set in [`apps/api/src/lib/queue.ts`](../apps/api/src/lib/queue.ts) using
-pg-boss cron. Not environment-configurable.
+pg-boss v12 cron. Not environment-configurable. Workers re-register on
+every API startup.
 
 | Worker | Schedule | Purpose |
 |---|---|---|
 | `send-notification` | On-demand | Renders + sends emails as jobs are enqueued. |
 | `expire-claim-deadlines` | `*/5 * * * *` (every 5 min) | Promoted queue entries past their 2-hour claim window → `EXPIRED` + next-waiter promoted. |
 | `expire-queue-entries` | `*/15 * * * *` (every 15 min) | Waiting entries past their `expiresAt` → `EXPIRED`. |
+| `prune-revoked-tokens` | `*/30 * * * *` (every 30 min) | Removes expired JWT blocklist entries from the `RevokedToken` table. |
 
 ## Runtime-configurable settings (admin UI)
 
