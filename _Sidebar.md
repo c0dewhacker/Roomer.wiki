@@ -4,6 +4,7 @@
 - [Getting Started](Getting-Started)
 - [Development Setup](Development-Setup)
 - [Production Deployment](Production-Deployment)
+- [Kubernetes Deployment](Kubernetes-Deployment)
 - [TLS Configuration](TLS-Configuration)
 - [Configuration Reference](Configuration-Reference)
 

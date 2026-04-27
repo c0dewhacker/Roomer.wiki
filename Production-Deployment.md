@@ -3,7 +3,7 @@
 Roomer ships as two Docker images: `c0dewhacker/roomer-api` and
 `c0dewhacker/roomer-web`. Together with PostgreSQL they form the complete
 runtime. This page covers running them with Docker Compose; for TLS termination
-see [[TLS Configuration]].
+see [[TLS Configuration]]. To deploy on Kubernetes, see [[Kubernetes Deployment]].
 
 ## Published images
 
