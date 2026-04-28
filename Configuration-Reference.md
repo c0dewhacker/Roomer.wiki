@@ -52,6 +52,7 @@ All three take the string `"true"` / `"false"`; anything else is `false`.
 | `TRUST_PROXY` | `true` in production, `false` elsewhere | Honours `X-Forwarded-For`. Required behind a reverse proxy so rate limits / audit logs see the real client IP. Must be `false` if the API is directly internet-facing, otherwise attackers spoof the header. |
 | `ALLOW_BEARER_AUTH` | `false` in production, `true` elsewhere | When `true`, `Authorization: Bearer <jwt>` is accepted alongside the cookie. Opt in for machine-to-machine clients that can't store cookies (CI, mobile). |
 | `SWAGGER_ENABLED` | `false` in production, `true` elsewhere | Exposes `/docs` (Swagger UI) and the OpenAPI schema. Leave disabled in public production deployments. |
+| `ROOMER_METRICS_ENABLED` | `false` | Exposes a Prometheus `/metrics` endpoint (process + HTTP request duration metrics). Disabled by default. When enabled, the endpoint is **unauthenticated** — protect it at the network or ingress level (e.g. allow only the Prometheus scraper's IP). |
 
 ### File uploads & storage
 
