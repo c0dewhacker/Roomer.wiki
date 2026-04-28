@@ -167,6 +167,8 @@ All values with their defaults:
 | `config.apiPublicUrl` | `https://roomer.example.com/api` | Shown in SCIM settings panel |
 | `config.cookieSecure` | `"true"` | Set to `"false"` only for plain HTTP |
 | `config.trustProxy` | `"true"` | Trust `X-Forwarded-For` (required behind ingress) |
+| `config.swaggerEnabled` | `"false"` | Expose Swagger UI at `/docs` |
+| `config.metricsEnabled` | `"false"` | Expose a Prometheus `/metrics` endpoint. Unauthenticated — protect at the network/ingress level. |
 | `config.seedAdminEmail` | `admin@roomer.local` | Admin account created on first start |
 | `config.seedDemoData` | `"false"` | Seed demo buildings/desks/users on first start |
 | `secrets.create` | `true` | Let Helm create the Secret from values below |
@@ -247,7 +249,37 @@ The API is stateless for authentication (JWT cookies signed with
 Without a `ReadWriteMany` volume, the second API pod will fail to start because
 the `ReadWriteOnce` PVC is already bound to the first node.
 
-## 9. Upgrading
+## 9. Health probes and Prometheus metrics
+
+### Health probes
+
+The API exposes two dedicated health endpoints used by the Helm chart's Kubernetes probes:
+
+| Endpoint | Probe type | What it checks |
+|---|---|---|
+| `/health/live` | Liveness + Startup | Process is running — always returns 200. A failure here restarts the pod. |
+| `/health/ready` | Readiness | Database is reachable (`SELECT 1`) — returns 200 or 503. A failure removes the pod from the load balancer without restarting it. |
+
+The `/health` path remains available as a backward-compatible alias for `/health/ready`.
+
+### Prometheus metrics
+
+Set `config.metricsEnabled: "true"` to expose a Prometheus `/metrics` endpoint. The endpoint is **unauthenticated** — restrict scrape access via a `NetworkPolicy` or ingress annotations.
+
+Example scrape config:
+
+```yaml
+scrape_configs:
+  - job_name: roomer-api
+    static_configs:
+      - targets: ['roomer-api.roomer.svc.cluster.local:3001']
+    metrics_path: /metrics
+```
+
+Available metrics include Node.js process metrics (memory, CPU, event loop lag) and an `http_request_duration_seconds` histogram labelled by `method`, `route`, and `status_code`.
+
+## 10. Upgrading
+
 
 ```bash
 # Pull the latest chart (if consuming from a repo) or just use local path.
@@ -268,7 +300,7 @@ schema must be reset before the new image starts. See the
 [[Production Deployment]] page for the full procedure — it applies equally to
 Kubernetes deployments (use `kubectl exec` in place of `docker compose exec`).
 
-## 10. Uninstalling
+## 11. Uninstalling
 
 ```bash
 helm uninstall roomer --namespace roomer
