@@ -16,12 +16,20 @@ on startup. **An invalid or missing required variable exits the process
 with code 1** — the API refuses to boot rather than starting in a broken
 state.
 
+### Variable naming
+
+Every variable accepts a `ROOMER_` prefix (e.g. `ROOMER_DATABASE_URL`).
+`ROOMER_<NAME>` takes precedence when both forms are set. Docker Compose and
+Kubernetes always inject the `ROOMER_` form; for local development the
+unprefixed names in `apps/api/.env` continue to work.
+
 ### Required
 
 | Variable | Type | Notes |
 |---|---|---|
-| `DATABASE_URL` | string | Postgres connection string. e.g. `postgresql://roomer:roomer@postgres:5432/roomer`. Used by Prisma. |
-| `SESSION_SECRET` | string ≥ 32 chars | Signs the short-lived session used during OIDC/SAML handshake. Generate with `openssl rand -hex 32` (produces 64 chars). Compromise = attackers can forge state/nonce. |
+| `DATABASE_URL` | string | Postgres connection string. e.g. `postgresql://roomer:roomer@postgres:5432/roomer`. Used by Prisma. Also accepted as `ROOMER_DATABASE_URL`. |
+| `SESSION_SECRET` | string ≥ 32 chars | Signs the short-lived session used during OIDC/SAML handshake. Generate with `openssl rand -hex 32` (produces 64 chars). Compromise = attackers can forge state/nonce. Also accepted as `ROOMER_SESSION_SECRET`. |
+| `ROOMER_ENCRYPTION_KEY` | 64-char hex string | AES-256-GCM key used to encrypt sensitive `AuthConfig` fields (OIDC `clientSecret`, LDAP `bindCredentials`, SAML config) at rest. Must be exactly 64 lowercase hex characters. Generate with `openssl rand -hex 32`. **Only the `ROOMER_` prefix form is accepted.** |
 
 ### Recommended per-environment
 
@@ -106,23 +114,24 @@ image — `WEB_PORT` in `.env` maps to container port 80. See
 ## Docker Compose top-level variables
 
 These are read by `docker-compose.yml` from the shell / `.env` file in the
-project root, *not* by the API. They flow through into the `api` container's
-environment.
+project root, *not* by the API directly. They are injected into the `api`
+container using the `ROOMER_` prefix.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `POSTGRES_USER` | `roomer` | Postgres role used by the API and by the `DATABASE_URL` it receives. |
+| `POSTGRES_USER` | `roomer` | Postgres role used by the API. |
 | `POSTGRES_PASSWORD` | `roomer` | **Change for any real deployment.** |
 | `POSTGRES_DB` | `roomer` | Database name. |
-| `SESSION_SECRET` | *(required)* | Passed straight through to the API. Compose fails to start if missing. |
-| `APP_ORIGIN` | `http://localhost` | Used as both `CORS_ORIGIN` and `APP_URL` on the API container. Set to your HTTPS URL in production. |
-| `COOKIE_SECURE` | `true` | Passed through to the API. |
-| `EMAIL_FROM` | `noreply@roomer.local` | Passed through to the API. |
-| `SEED_ADMIN_EMAIL` | `admin@roomer.local` | Passed to the API seed step. See **Data seeding** above. |
-| `SEED_ADMIN_PASSWORD` | *(random)* | Passed to the API seed step. If unset, a random password is printed to the API logs. |
-| `SEED_DEMO_DATA` | `false` | Passed through to the API's seed step. |
-| `SEED_USER_PASSWORD` | *(random)* | Passed to the API seed step. Only relevant when `SEED_DEMO_DATA=true`. |
-| `WEB_PORT` | `8999` | Host port mapped to the web container's port 80. Set to `80` if you want the web app on the standard port directly. |
+| `ROOMER_SESSION_SECRET` | *(required)* | Cookie signing secret injected as `ROOMER_SESSION_SECRET` into the API container. |
+| `ROOMER_ENCRYPTION_KEY` | *(required)* | AES-256 encryption key injected into the API container. Generate with `openssl rand -hex 32`. |
+| `APP_ORIGIN` | `http://localhost` | Used as both `ROOMER_CORS_ORIGIN` and `ROOMER_APP_URL` on the API container. Set to your HTTPS URL in production. |
+| `ROOMER_COOKIE_SECURE` | `true` | Passed through to the API. |
+| `ROOMER_EMAIL_FROM` | `noreply@roomer.local` | Passed through to the API. |
+| `ROOMER_SEED_ADMIN_EMAIL` | `admin@roomer.local` | Passed to the API seed step. See **Data seeding** above. |
+| `ROOMER_SEED_ADMIN_PASSWORD` | *(random)* | Passed to the API seed step. If unset, a random password is printed to the API logs. |
+| `ROOMER_SEED_DEMO_DATA` | `false` | Passed through to the API's seed step. |
+| `ROOMER_SEED_USER_PASSWORD` | *(random)* | Passed to the API seed step. Only relevant when `ROOMER_SEED_DEMO_DATA=true`. |
+| `WEB_PORT` | `8999` | Host port mapped to the web container's port 80. |
 
 ## Ports and exposed services
 

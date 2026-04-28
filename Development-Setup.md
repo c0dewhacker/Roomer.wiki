@@ -52,6 +52,8 @@ Create `apps/api/.env`:
 # Required
 DATABASE_URL=postgresql://roomer:roomer@localhost:5435/roomer
 SESSION_SECRET=change-me-to-32-chars-or-more-please
+# AES-256-GCM key for encrypting auth provider secrets (OIDC/LDAP/SAML) at rest
+ROOMER_ENCRYPTION_KEY=<generate with: openssl rand -hex 32>
 
 # Defaults — override as needed
 NODE_ENV=development
@@ -68,12 +70,16 @@ APP_URL=http://localhost:5173
 ```
 
 `SESSION_SECRET` is used to sign JWT access tokens (HS256). It **must** be at
-least 32 characters — the API refuses to boot with a shorter value. For
-anything non-trivial generate a proper secret:
+least 32 characters — the API refuses to boot with a shorter value. `ROOMER_ENCRYPTION_KEY`
+must be exactly 64 lowercase hex characters. For both, generate proper values with:
 
 ```bash
 openssl rand -hex 32
 ```
+
+> All variables also accept a `ROOMER_` prefix (e.g. `ROOMER_DATABASE_URL`), and
+> `ROOMER_<NAME>` takes precedence when both are set. For local dev the unprefixed
+> names are fine — Docker Compose and Kubernetes always inject the `ROOMER_` form.
 
 The full env schema is in `apps/api/src/env.ts` and is validated on startup
 with Zod.

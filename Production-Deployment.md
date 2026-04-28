@@ -29,19 +29,20 @@ Roomer ships two compose files in the repo root:
 
 ```env
 # ── Required ─────────────────────────────────────────────────────────────────
-SESSION_SECRET=<generate with: openssl rand -hex 32>
+ROOMER_SESSION_SECRET=<generate with: openssl rand -hex 32>
+ROOMER_ENCRYPTION_KEY=<generate with: openssl rand -hex 32>
 
 # ── Common overrides ────────────────────────────────────────────────────────
 APP_ORIGIN=https://roomer.example.com  # full public URL (scheme + host, no path)
-COOKIE_SECURE=true                     # set to false only for plain HTTP testing
+ROOMER_COOKIE_SECURE=true              # set to false only for plain HTTP testing
 WEB_PORT=80                            # host port for the web container
-EMAIL_FROM=noreply@example.com
+ROOMER_EMAIL_FROM=noreply@example.com
 
 # ── Optional ────────────────────────────────────────────────────────────────
 POSTGRES_USER=roomer
 POSTGRES_PASSWORD=<change me>
 POSTGRES_DB=roomer
-SEED_DEMO_DATA=false                   # flip to true for initial demo content
+ROOMER_SEED_DEMO_DATA=false            # flip to true for initial demo content
 ```
 
 ### 2. Bring the stack up
@@ -70,22 +71,22 @@ The API container automatically:
 
 1. Runs `prisma migrate deploy` so the schema is always up to date.
 2. Runs the idempotent seed (`seed.js`) which creates the default organisation
-   and the super-admin account using `SEED_ADMIN_EMAIL` (default:
-   `admin@roomer.local`) and `SEED_ADMIN_PASSWORD`.
+   and the super-admin account using `ROOMER_SEED_ADMIN_EMAIL` (default:
+   `admin@roomer.local`) and `ROOMER_SEED_ADMIN_PASSWORD`.
 
-If `SEED_ADMIN_PASSWORD` is **not** set in your `.env`, a random password is
+If `ROOMER_SEED_ADMIN_PASSWORD` is **not** set in your `.env`, a random password is
 generated and printed once to the API container logs:
 
 ```bash
 docker compose logs api | grep "seed"
 ```
 
-Set `SEED_ADMIN_PASSWORD` in your `.env` before first start to use a known
+Set `ROOMER_SEED_ADMIN_PASSWORD` in your `.env` before first start to use a known
 password instead. Either way, **change it immediately** after first login via
 the profile menu.
 
 If you want starter demo content (building, floor, desks, a test user), set
-`SEED_DEMO_DATA=true` in your `.env` before first start. (For an existing
+`ROOMER_SEED_DEMO_DATA=true` in your `.env` before first start. (For an existing
 deployment, run `docker compose exec api npx prisma db seed` with that var set.)
 
 ## Build from source
@@ -116,13 +117,14 @@ For production you almost certainly want both on durable storage. Ways to do it:
 ## Scaling the API horizontally
 
 The API is stateless for user auth: session tokens are **JWT HS256** cookies
-signed with `SESSION_SECRET`. Any container that has the same `SESSION_SECRET`
+signed with `ROOMER_SESSION_SECRET`. Any container that has the same secret
 will accept any valid token, so there is no session-affinity requirement.
 
 Requirements for adding a second API replica:
 
-1. **Same `SESSION_SECRET`** on every replica.
-2. **Shared `DATABASE_URL`** — all replicas point at the same Postgres.
+1. **Same `ROOMER_SESSION_SECRET`** on every replica.
+2. **Same `ROOMER_ENCRYPTION_KEY`** on every replica (used to decrypt auth provider secrets from the DB).
+3. **Shared `ROOMER_DATABASE_URL`** — all replicas point at the same Postgres.
 3. **Shared `FILE_STORAGE_PATH`** — replace the local `uploads_data` volume
    with network storage (NFS, S3-FUSE, EFS, etc.) so every replica can read
    and write floor plans, lease documents and branding images.
@@ -139,7 +141,7 @@ service works. Recommended config:
 - Forward `X-Forwarded-For` / `X-Forwarded-Proto`. Set `TRUST_PROXY=true` on
   the API so rate limiting reads the real client IP rather than the LB.
 - Terminate TLS at the LB and forward to HTTP (or re-encrypt).
-- Set `COOKIE_SECURE=true` on the API and make sure the LB sends
+- Set `ROOMER_COOKIE_SECURE=true` on the API and make sure the LB sends
   `X-Forwarded-Proto: https`.
 
 ## Removing Mailpit in production
@@ -151,12 +153,12 @@ server (e.g. a corporate relay, SendGrid, Amazon SES, Postmark):
 ```yaml
 api:
   environment:
-    SMTP_HOST: smtp.example.com
-    SMTP_PORT: "587"
-    SMTP_SECURE: "false"       # true only for implicit-TLS (port 465)
-    SMTP_USER: <username>
-    SMTP_PASS: <password>
-    EMAIL_FROM: noreply@example.com
+    ROOMER_SMTP_HOST: smtp.example.com
+    ROOMER_SMTP_PORT: "587"
+    ROOMER_SMTP_SECURE: "false"       # true only for implicit-TLS (port 465)
+    ROOMER_SMTP_USER: <username>
+    ROOMER_SMTP_PASS: <password>
+    ROOMER_EMAIL_FROM: noreply@example.com
 ```
 
 See [[Email Notifications]] for what Roomer actually sends.
@@ -236,11 +238,12 @@ underlying booking and queue records are intact.
 
 ## Production checklist
 
-- [ ] `SESSION_SECRET` is a fresh 32+ character random value.
+- [ ] `ROOMER_SESSION_SECRET` is a fresh 32+ character random value (`openssl rand -hex 32`).
+- [ ] `ROOMER_ENCRYPTION_KEY` is a fresh 64-char hex value (`openssl rand -hex 32`). **Store it safely — losing it makes encrypted auth provider configs unreadable.**
 - [ ] `APP_ORIGIN` is set to your **full public URL** (scheme included).
-- [ ] `COOKIE_SECURE=true` and you're serving Roomer over HTTPS.
+- [ ] `ROOMER_COOKIE_SECURE=true` and you're serving Roomer over HTTPS.
 - [ ] `TRUST_PROXY=true` on the API (set by the compose file already).
-- [ ] Admin password changed at first login (set `SEED_ADMIN_PASSWORD` in `.env`, or check the API logs for the generated value).
+- [ ] Admin password changed at first login (set `ROOMER_SEED_ADMIN_PASSWORD` in `.env`, or check the API logs for the generated value).
 - [ ] `uploads_data` and `postgres_data` volumes are on durable storage with
       backups.
 - [ ] SMTP configured to your real relay, not Mailpit.

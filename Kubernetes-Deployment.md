@@ -33,6 +33,7 @@ helm install roomer ./charts/roomer \
   --namespace roomer --create-namespace \
   --set ingress.host=roomer.example.com \
   --set secrets.sessionSecret=$(openssl rand -hex 32) \
+  --set secrets.encryptionKey=$(openssl rand -hex 32) \
   --set secrets.databaseUrl="postgresql://user:pass@db-host:5432/roomer"
 ```
 
@@ -78,6 +79,7 @@ helm install roomer ./charts/roomer \
   --set ingress.tls.certManager.enabled=true \
   --set ingress.tls.certManager.issuerName=letsencrypt-prod \
   --set secrets.sessionSecret=$(openssl rand -hex 32) \
+  --set secrets.encryptionKey=$(openssl rand -hex 32) \
   --set secrets.databaseUrl="postgresql://user:pass@db-host:5432/roomer"
 ```
 
@@ -119,6 +121,7 @@ helm install roomer ./charts/roomer \
   --set ingress.tls.certManager.enabled=true \
   --set ingress.tls.certManager.issuerName=letsencrypt-prod \
   --set secrets.sessionSecret=$(openssl rand -hex 32) \
+  --set secrets.encryptionKey=$(openssl rand -hex 32) \
   --set postgresql.enabled=true \
   --set postgresql.auth.password=changeme
 ```
@@ -170,6 +173,7 @@ All values with their defaults:
 | `secrets.existingSecret` | `""` | Name of a pre-existing Secret (skips creation) |
 | `secrets.databaseUrl` | `""` | PostgreSQL connection string (**required** when `postgresql.enabled=false`) |
 | `secrets.sessionSecret` | `""` | Cookie signing secret, min 32 chars (**required**) |
+| `secrets.encryptionKey` | `""` | 64-char hex AES-256 key for encrypting auth provider secrets at rest (**required**). Generate with `openssl rand -hex 32`. |
 | `secrets.smtpUser` | `""` | SMTP username |
 | `secrets.smtpPass` | `""` | SMTP password |
 | `secrets.seedAdminPassword` | `""` | Admin password (random + logged if empty) |
@@ -207,6 +211,7 @@ config:
 
 secrets:
   sessionSecret: "<openssl rand -hex 32>"
+  encryptionKey: "<openssl rand -hex 32>"
   databaseUrl: "postgresql://roomer:secret@db.internal:5432/roomer"
 ```
 
@@ -227,8 +232,8 @@ secrets:
   existingSecret: roomer-secrets
 ```
 
-The Secret must contain these keys: `DATABASE_URL`, `SESSION_SECRET`. Optional
-keys: `SMTP_USER`, `SMTP_PASS`, `SEED_ADMIN_PASSWORD`, `SEED_USER_PASSWORD`.
+The Secret must contain these keys: `ROOMER_DATABASE_URL`, `ROOMER_SESSION_SECRET`, `ROOMER_ENCRYPTION_KEY`. Optional
+keys: `ROOMER_SMTP_USER`, `ROOMER_SMTP_PASS`, `ROOMER_SEED_ADMIN_PASSWORD`, `ROOMER_SEED_USER_PASSWORD`.
 
 ## 8. Scaling beyond one API replica
 
