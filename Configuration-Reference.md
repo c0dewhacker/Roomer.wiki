@@ -11,7 +11,7 @@ rebuild.
 
 ## API environment variables (`apps/api`)
 
-Validated by [`apps/api/src/env.ts`](../apps/api/src/src/env.ts) using Zod
+Validated by [`apps/api/src/env.ts`](../apps/api/src/env.ts) using Zod
 on startup. **An invalid or missing required variable exits the process
 with code 1** — the API refuses to boot rather than starting in a broken
 state.
@@ -27,39 +27,39 @@ unprefixed names in `apps/api/.env` continue to work.
 
 | Variable | Type | Notes |
 |---|---|---|
-| `DATABASE_URL` | string | Postgres connection string. e.g. `postgresql://roomer:roomer@postgres:5432/roomer`. Used by Prisma. Also accepted as `ROOMER_DATABASE_URL`. |
-| `SESSION_SECRET` | string ≥ 32 chars | Signs the short-lived session used during OIDC/SAML handshake. Generate with `openssl rand -hex 32` (produces 64 chars). Compromise = attackers can forge state/nonce. Also accepted as `ROOMER_SESSION_SECRET`. |
+| `ROOMER_DATABASE_URL` | string | Postgres connection string. e.g. `postgresql://roomer:roomer@postgres:5432/roomer`. Used by Prisma. Unprefixed `DATABASE_URL` also accepted (for local dev). |
+| `ROOMER_SESSION_SECRET` | string ≥ 32 chars | Signs the short-lived session used during OIDC/SAML handshake. Generate with `openssl rand -hex 32` (produces 64 chars). Compromise = attackers can forge state/nonce. Unprefixed `SESSION_SECRET` also accepted. |
 | `ROOMER_ENCRYPTION_KEY` | 64-char hex string | AES-256-GCM key used to encrypt sensitive `AuthConfig` fields (OIDC `clientSecret`, LDAP `bindCredentials`, SAML config) at rest. Must be exactly 64 lowercase hex characters. Generate with `openssl rand -hex 32`. **Only the `ROOMER_` prefix form is accepted.** |
 
 ### Recommended per-environment
 
 | Variable | Default | Notes |
 |---|---|---|
-| `NODE_ENV` | `development` | One of `development`, `production`, `test`. Controls logging format (pretty vs JSON), CSP, and defaults for `COOKIE_SECURE`, `TRUST_PROXY`, `ALLOW_BEARER_AUTH`, `SWAGGER_ENABLED`. |
-| `CORS_ORIGIN` | `http://localhost:5173` | Exact origin of the web app. Must be a valid URL; `*` is rejected. With `credentials: true` the browser refuses wildcards anyway. |
-| `APP_URL` | `http://localhost:5173` | Public URL used for OIDC redirect-URI validation and the links rendered into emails. Match your actual public origin. |
-| `API_PUBLIC_URL` | `http://localhost:3001` | Public URL of the API itself. Used to render the SCIM endpoint base URL shown in *Admin → Settings → SCIM Provisioning*. Set to your public API URL (e.g. `https://roomer.example.com` if the API is proxied under the same domain, or `https://api.roomer.example.com` if separate). |
-| `PORT` | `3001` | Fastify listen port. |
-| `HOST` | `0.0.0.0` | Fastify bind address. Leave as `0.0.0.0` inside containers. |
+| `NODE_ENV` | `development` | One of `development`, `production`, `test`. Controls logging format (pretty vs JSON), CSP, and defaults for `ROOMER_COOKIE_SECURE`, `ROOMER_TRUST_PROXY`, `ROOMER_ALLOW_BEARER_AUTH`, `ROOMER_SWAGGER_ENABLED`. |
+| `ROOMER_CORS_ORIGIN` | `http://localhost:5173` | Exact origin of the web app. Must be a valid URL; `*` is rejected. With `credentials: true` the browser refuses wildcards anyway. |
+| `ROOMER_APP_URL` | `http://localhost:5173` | Public URL used for OIDC redirect-URI validation and the links rendered into emails. Match your actual public origin. |
+| `ROOMER_API_PUBLIC_URL` | `http://localhost:3001` | Public URL of the API itself. Used to render the SCIM endpoint base URL shown in *Admin → Settings → SCIM Provisioning*. Set to your public API URL (e.g. `https://roomer.example.com` if the API is proxied under the same domain, or `https://api.roomer.example.com` if separate). |
+| `ROOMER_PORT` | `3001` | Fastify listen port. |
+| `ROOMER_HOST` | `0.0.0.0` | Fastify bind address. Leave as `0.0.0.0` inside containers. |
 
 ### Security toggles
 
-All three take the string `"true"` / `"false"`; anything else is `false`.
+All take the string `"true"` / `"false"`; anything else is treated as `false`.
 
 | Variable | Default | Effect |
 |---|---|---|
-| `COOKIE_SECURE` | `true` in production, `false` elsewhere | Adds the `Secure` flag to the `access_token` cookie — browsers only send it over HTTPS. Set to `true` in any HTTPS-served environment, including staging. |
-| `TRUST_PROXY` | `true` in production, `false` elsewhere | Honours `X-Forwarded-For`. Required behind a reverse proxy so rate limits / audit logs see the real client IP. Must be `false` if the API is directly internet-facing, otherwise attackers spoof the header. |
-| `ALLOW_BEARER_AUTH` | `false` in production, `true` elsewhere | When `true`, `Authorization: Bearer <jwt>` is accepted alongside the cookie. Opt in for machine-to-machine clients that can't store cookies (CI, mobile). |
-| `SWAGGER_ENABLED` | `false` in production, `true` elsewhere | Exposes `/docs` (Swagger UI) and the OpenAPI schema. Leave disabled in public production deployments. |
+| `ROOMER_COOKIE_SECURE` | `true` in production, `false` elsewhere | Adds the `Secure` flag to the `access_token` cookie — browsers only send it over HTTPS. Set to `true` in any HTTPS-served environment, including staging. |
+| `ROOMER_TRUST_PROXY` | `true` in production, `false` elsewhere | Honours `X-Forwarded-For`. Required behind a reverse proxy so rate limits / audit logs see the real client IP. Must be `false` if the API is directly internet-facing, otherwise attackers spoof the header. |
+| `ROOMER_ALLOW_BEARER_AUTH` | `false` in production, `true` elsewhere | When `true`, `Authorization: Bearer <jwt>` is accepted alongside the cookie. Opt in for machine-to-machine clients that can't store cookies (CI, mobile). |
+| `ROOMER_SWAGGER_ENABLED` | `false` in production, `true` elsewhere | Exposes `/docs` (Swagger UI) and the OpenAPI schema. Leave disabled in public production deployments. |
 | `ROOMER_METRICS_ENABLED` | `false` | Exposes a Prometheus `/metrics` endpoint (process + HTTP request duration metrics). Disabled by default. When enabled, the endpoint is **unauthenticated** — protect it at the network or ingress level (e.g. allow only the Prometheus scraper's IP). |
 
 ### File uploads & storage
 
 | Variable | Default | Notes |
 |---|---|---|
-| `FILE_STORAGE_PATH` | `./uploads` | Directory for floor plans, floor-plan thumbnails, branding images, and lease documents. Should be an absolute path on a persistent volume in production. The Docker image uses `/app/uploads`. Paths are sandboxed — requests escaping this root return `400`. |
-| `MAX_FILE_SIZE_MB` | `20` | Per-file upload limit (multipart). Anything larger is rejected by Fastify before hitting a route. |
+| `ROOMER_FILE_STORAGE_PATH` | `./uploads` | Directory for floor plans, floor-plan thumbnails, branding images, and lease documents. Should be an absolute path on a persistent volume in production. The Docker image uses `/app/uploads`. Paths are sandboxed — requests escaping this root return `400`. |
+| `ROOMER_MAX_FILE_SIZE_MB` | `20` | Per-file upload limit (multipart). Anything larger is rejected by Fastify before hitting a route. |
 
 ### Email (SMTP)
 
@@ -68,12 +68,12 @@ All SMTP settings are read per-job by the notification worker — see
 
 | Variable | Default | Notes |
 |---|---|---|
-| `SMTP_HOST` | `localhost` | Relay hostname. Docker Compose sets this to `mailpit` by default. |
-| `SMTP_PORT` | `1025` | Port. Use `587` for STARTTLS or `465` for implicit TLS. |
-| `SMTP_SECURE` | `false` | `true` for implicit TLS (465 style). `false` for STARTTLS or plain. |
-| `SMTP_USER` | *(unset)* | Username for authenticated relays. Optional — leave unset for Mailpit / open relays. |
-| `SMTP_PASS` | *(unset)* | Password. Pair with `SMTP_USER`. |
-| `EMAIL_FROM` | `noreply@roomer.local` | `From:` header. Most relays (SES, SendGrid, Postmark) require this match a verified sender domain. |
+| `ROOMER_SMTP_HOST` | `localhost` | Relay hostname. Docker Compose sets this to `mailpit` by default. |
+| `ROOMER_SMTP_PORT` | `1025` | Port. Use `587` for STARTTLS or `465` for implicit TLS. |
+| `ROOMER_SMTP_SECURE` | `false` | `true` for implicit TLS (465 style). `false` for STARTTLS or plain. |
+| `ROOMER_SMTP_USER` | *(unset)* | Username for authenticated relays. Optional — leave unset for Mailpit / open relays. |
+| `ROOMER_SMTP_PASS` | *(unset)* | Password. Pair with `ROOMER_SMTP_USER`. |
+| `ROOMER_EMAIL_FROM` | `noreply@roomer.local` | `From:` header. Most relays (SES, SendGrid, Postmark) require this match a verified sender domain. |
 
 ### Data seeding
 
@@ -83,10 +83,10 @@ zones, desks, and test user).
 
 | Variable | Default | Notes |
 |---|---|---|
-| `SEED_ADMIN_EMAIL` | `admin@roomer.local` | Email address for the super-admin account created by the core seed. |
-| `SEED_ADMIN_PASSWORD` | *(random)* | Password for the super-admin account. If unset, a cryptographically random password is generated at seed time and printed **once** to stdout — check the container logs. |
-| `SEED_DEMO_DATA` | `false` | When `"true"`, runs the demo seed: renames the organisation to "Acme Corp", creates building "Acme HQ" with a floor, two zones and six sample desks, and creates a test user. Set to `false` before any real production boot. |
-| `SEED_USER_PASSWORD` | *(random)* | Password for the demo test user (`user@roomer.local`). Only used when `SEED_DEMO_DATA=true`. Same random-fallback behaviour as `SEED_ADMIN_PASSWORD`. |
+| `ROOMER_SEED_ADMIN_EMAIL` | `admin@roomer.local` | Email address for the super-admin account created by the core seed. |
+| `ROOMER_SEED_ADMIN_PASSWORD` | *(random)* | Password for the super-admin account. If unset, a cryptographically random password is generated at seed time and printed **once** to stdout — check the container logs. |
+| `ROOMER_SEED_DEMO_DATA` | `false` | When `"true"`, runs the demo seed: renames the organisation to "Acme Corp", creates building "Acme HQ" with a floor, two zones and six sample desks, and creates a test user. Set to `false` before any real production boot. |
+| `ROOMER_SEED_USER_PASSWORD` | *(random)* | Password for the demo test user (`user@roomer.local`). Only used when `ROOMER_SEED_DEMO_DATA=true`. Same random-fallback behaviour as `ROOMER_SEED_ADMIN_PASSWORD`. |
 
 ## Web environment variables (`apps/web`)
 
@@ -181,6 +181,7 @@ every API startup.
 | `send-notification` | On-demand | Renders + sends emails as jobs are enqueued. |
 | `expire-claim-deadlines` | `*/5 * * * *` (every 5 min) | Promoted queue entries past their 2-hour claim window → `EXPIRED` + next-waiter promoted. |
 | `expire-queue-entries` | `*/15 * * * *` (every 15 min) | Waiting entries past their `expiresAt` → `EXPIRED`. |
+| `auto-complete-bookings` | `*/30 * * * *` (every 30 min) | `CONFIRMED` bookings whose `endsAt` is in the past → `COMPLETED`. |
 | `prune-revoked-tokens` | `*/30 * * * *` (every 30 min) | Removes expired JWT blocklist entries from the `RevokedToken` table. |
 
 ## Runtime-configurable settings (admin UI)
