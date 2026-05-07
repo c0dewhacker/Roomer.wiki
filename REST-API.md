@@ -330,6 +330,22 @@ All settings endpoints require `SUPER_ADMIN`.
 | `POST` | `/email-templates/:type/test` | Send a test email to the current admin. |
 | `POST` | `/test-email` | Fire a one-off SMTP connectivity test. |
 
+### Webhooks — `/api/v1/webhooks`
+
+All webhook management endpoints require `SUPER_ADMIN`. The events list endpoint requires any authenticated user.
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/events` | Required | List all 18 supported event type names. |
+| `GET` | `/` | SUPER_ADMIN | List all configured webhook endpoints. |
+| `POST` | `/` | SUPER_ADMIN | Create a webhook endpoint (`url`, `events[]`, optional `secret`, optional `enabled`). |
+| `PATCH` | `/:id` | SUPER_ADMIN | Update an endpoint (URL, events, secret, enabled state). |
+| `DELETE` | `/:id` | SUPER_ADMIN | Delete an endpoint. |
+| `POST` | `/:id/ping` | SUPER_ADMIN | Send a test `booking.created` ping to the endpoint. |
+| `GET` | `/:id/deliveries` | SUPER_ADMIN | Paginated delivery log for an endpoint (`page`, `limit`). |
+
+See [[Webhooks]] for the complete event list, payload structure, and HMAC signature verification.
+
 ### Import — `/api/v1/import`
 
 | Method | Path | Auth | Description |

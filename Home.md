@@ -27,6 +27,7 @@ day-to-day operation.
 | [[Bulk CSV Import]] | CSV format and examples for importing buildings, floors, zones, assets, and bulk user assignments. |
 | [[Enterprise Auth]] | Enabling and configuring LDAP, OIDC, SAML, SCIM provisioning, multi-provider login display. |
 | [[Email Notifications]] | SMTP configuration and which events send which emails. |
+| [[Webhooks]] | Outbound webhook endpoints, 18 event types, HMAC-SHA256 payload signing, delivery log and retry. |
 | [[Reports and Leases]] | Booking reports (admin) and per-building lease management with document uploads. |
 
 ---
