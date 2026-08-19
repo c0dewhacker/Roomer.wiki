@@ -38,15 +38,16 @@ day-to-day operation.
 Roomer is built as a pnpm/Turborepo monorepo:
 
 - **apps/api** — Fastify + TypeScript REST API, PostgreSQL + Prisma, `pg-boss` job queue
-- **apps/web** — React 18 + Vite + Tailwind + shadcn/ui SPA, Konva for canvas
+- **apps/web** — React 19 + Vite + Tailwind + shadcn/ui SPA, Konva for canvas
 - **packages/shared** — Zod schemas and shared types used by both sides
 
 It is single-tenant: one organisation record, one set of super-admins, but as
 many buildings/floors/assets/users as you like.
 
-The source is licensed under the **Elastic License 2.0** — see [`LICENSE`](https://github.com/c0dewhacker/Roomer/blob/main/LICENSE).
-You can use, modify, and self-host Roomer freely. You **may not** provide Roomer
-as a managed hosted service to third parties.
+The source is licensed under the **GNU AGPL v3** — see [`LICENSE`](https://github.com/c0dewhacker/Roomer/blob/main/LICENSE).
+You can use, modify, and self-host Roomer freely, including running it as a
+hosted service — the AGPL's condition is that if you do, you must make your
+version's source available to that service's users.
 
 ## Contributing & issues
 
