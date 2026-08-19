@@ -111,7 +111,9 @@ helm install roomer ./charts/roomer \
 ## 4. Using the bundled PostgreSQL (development only)
 
 The Bitnami sub-chart can be enabled for quick evaluations. Do **not** use it
-for production — there is no backup strategy and the single-pod setup has no HA.
+for production — there is no backup strategy and the single-pod setup has no
+HA. If you do run it in production anyway, see [[Backup and Recovery]] for
+how to back up the bundled Postgres and uploads PVCs.
 
 ```bash
 helm install roomer ./charts/roomer \

@@ -245,6 +245,6 @@ underlying booking and queue records are intact.
 - [ ] `TRUST_PROXY=true` on the API (set by the compose file already).
 - [ ] Admin password changed at first login (set `ROOMER_SEED_ADMIN_PASSWORD` in `.env`, or check the API logs for the generated value).
 - [ ] `uploads_data` and `postgres_data` volumes are on durable storage with
-      backups.
+      backups — see [[Backup and Recovery]].
 - [ ] SMTP configured to your real relay, not Mailpit.
 - [ ] (Optional) LDAP/OIDC/SAML configured — see [[Enterprise Auth]].

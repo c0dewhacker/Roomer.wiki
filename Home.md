@@ -15,6 +15,7 @@ day-to-day operation.
 | [[Production Deployment]] | Running Roomer via Docker Compose with pre-built images, persistent storage, and environment hardening. |
 | [[TLS Configuration]] | Putting Roomer behind nginx, Caddy, Traefik, or a hardware load balancer with HTTPS. |
 | [[Configuration Reference]] | Every environment variable the API and web containers accept, grouped by role. |
+| [[Backup and Recovery]] | pg_dump/WAL backup strategy, uploads-volume backup, Kubernetes/Velero notes, and a restore runbook. |
 
 ## For administrators (using the app)
 

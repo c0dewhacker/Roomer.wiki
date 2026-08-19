@@ -5,6 +5,7 @@
 - [Development Setup](Development-Setup)
 - [Production Deployment](Production-Deployment)
 - [Kubernetes Deployment](Kubernetes-Deployment)
+- [Backup and Recovery](Backup-and-Recovery)
 - [TLS Configuration](TLS-Configuration)
 - [Configuration Reference](Configuration-Reference)
 
