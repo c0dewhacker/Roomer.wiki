@@ -2,29 +2,27 @@
 
 Roomer ships a Helm chart at `charts/roomer/` that deploys the API and web
 (nginx) as separate Deployments, wires up an Ingress, and optionally manages
-TLS via cert-manager. An optional Bitnami PostgreSQL sub-chart is included for
-development; for production use an external managed database.
+TLS via cert-manager. It also bundles PostgreSQL 18 (the official `postgres`
+image) by default, for a zero-config install; for production, point it at an
+external managed database instead.
 
 ## Prerequisites
 
 | Tool | Minimum version | Notes |
 |---|---|---|
 | Kubernetes | 1.24 | `networking.k8s.io/v1` Ingress |
-| Helm | 3.10 | OCI registry support required for Bitnami sub-chart |
+| Helm | 3.14 | `--reset-then-reuse-values` (used for upgrades) needs 3.14+ |
 | An Ingress controller | any | nginx, Traefik, etc. |
 | cert-manager | 1.11 *(optional)* | Required only for automated TLS via ACME |
 
-## 1. Download sub-chart dependencies
+## 1. Getting the chart
 
-The Bitnami PostgreSQL sub-chart is not bundled in git — download it before
-installing or upgrading:
+The chart has no sub-chart dependencies (since chart 0.2.0), so there is
+nothing to download — install straight from a checkout of the repo:
 
 ```bash
-helm dependency update ./charts/roomer
+git clone https://github.com/c0dewhacker/Roomer.git && cd Roomer
 ```
-
-This writes `charts/roomer/charts/postgresql-*.tgz` (gitignored) and pins the
-resolved version in `Chart.lock`.
 
 ## 2. Minimal install (external database)
 
@@ -34,8 +32,13 @@ helm install roomer ./charts/roomer \
   --set ingress.host=roomer.example.com \
   --set secrets.sessionSecret=$(openssl rand -hex 32) \
   --set secrets.encryptionKey=$(openssl rand -hex 32) \
+  --set postgresql.enabled=false \
   --set secrets.databaseUrl="postgresql://user:pass@db-host:5432/roomer"
 ```
+
+`postgresql.enabled=false` matters: the bundled database is on by default, and
+while it is on the chart ignores `secrets.databaseUrl` and connects to the
+bundled server instead.
 
 This creates:
 
@@ -80,6 +83,7 @@ helm install roomer ./charts/roomer \
   --set ingress.tls.certManager.issuerName=letsencrypt-prod \
   --set secrets.sessionSecret=$(openssl rand -hex 32) \
   --set secrets.encryptionKey=$(openssl rand -hex 32) \
+  --set postgresql.enabled=false \
   --set secrets.databaseUrl="postgresql://user:pass@db-host:5432/roomer"
 ```
 
@@ -108,12 +112,15 @@ helm install roomer ./charts/roomer \
   ...
 ```
 
-## 4. Using the bundled PostgreSQL (development only)
+## 4. Using the bundled PostgreSQL
 
-The Bitnami sub-chart can be enabled for quick evaluations. Do **not** use it
-for production — there is no backup strategy and the single-pod setup has no
-HA. If you do run it in production anyway, see [[Backup and Recovery]] for
-how to back up the bundled Postgres and uploads PVCs.
+With `postgresql.enabled=true` (the default) the chart runs a single
+PostgreSQL 18 server from the official `postgres` image, as a
+`<release>-postgres` StatefulSet behind a `<release>-postgresql` Service, with
+its data on a `data-<release>-postgres-0` PVC. It's fine for evaluations and
+small installs, but it has no HA and the chart doesn't schedule backups — if
+you run it in production, set up the `pg_dump` backups described in
+[[Backup and Recovery]].
 
 ```bash
 helm install roomer ./charts/roomer \
@@ -124,13 +131,17 @@ helm install roomer ./charts/roomer \
   --set ingress.tls.certManager.issuerName=letsencrypt-prod \
   --set secrets.sessionSecret=$(openssl rand -hex 32) \
   --set secrets.encryptionKey=$(openssl rand -hex 32) \
-  --set postgresql.enabled=true \
-  --set postgresql.auth.password=changeme
+  --set postgresql.auth.password=$(openssl rand -hex 16)
 ```
 
-When `postgresql.enabled=true` and `secrets.databaseUrl` is empty, the chart
-auto-constructs `DATABASE_URL` from the sub-chart's auth values — no manual
-connection string required.
+The chart builds `DATABASE_URL` from `postgresql.auth.*` — no connection
+string needed. `postgresql.auth.password` is only applied when the database is
+first created; changing it later does not change the password inside
+PostgreSQL.
+
+The image tag defaults to the major version, `"18"`, so a pod restart picks up
+18.x patch releases but never jumps to 19. Pin a minor
+(`postgresql.server.image.tag: "18.6"`) for fully repeatable rollouts.
 
 ## 5. Values reference
 
@@ -139,7 +150,7 @@ All values with their defaults:
 | Value | Default | Description |
 |---|---|---|
 | `api.image.repository` | `c0dewhacker/roomer-api` | API image |
-| `api.image.tag` | *(Chart.appVersion)* | Image tag; empty = chart appVersion |
+| `api.image.tag` | `latest` | Image tag; set to `""` to use the chart's appVersion, or pin a release such as `1.3.0` |
 | `api.replicaCount` | `1` | API replicas (see storage note below for >1) |
 | `api.resources.requests.cpu` | `100m` | |
 | `api.resources.requests.memory` | `256Mi` | |
@@ -151,7 +162,7 @@ All values with their defaults:
 | `api.autoscaling.targetCPUUtilizationPercentage` | `80` | |
 | `api.extraEnv` | `[]` | Extra environment variables injected into API pods |
 | `web.image.repository` | `c0dewhacker/roomer-web` | nginx web image |
-| `web.image.tag` | *(Chart.appVersion)* | |
+| `web.image.tag` | `latest` | As `api.image.tag` |
 | `web.replicaCount` | `1` | |
 | `web.autoscaling.enabled` | `false` | Enable HPA for web |
 | `ingress.enabled` | `true` | Create the Ingress |
@@ -172,7 +183,7 @@ All values with their defaults:
 | `config.swaggerEnabled` | `"false"` | Expose Swagger UI at `/docs` |
 | `config.metricsEnabled` | `"false"` | Expose a Prometheus `/metrics` endpoint. Unauthenticated — protect at the network/ingress level. |
 | `config.seedAdminEmail` | `admin@roomer.local` | Admin account created on first start |
-| `config.seedDemoData` | `"false"` | Seed demo buildings/desks/users on first start |
+| `config.seedDemoData` | `"false"` | Seed a demo building, desks and a `user@roomer.local` login. Only applied to an empty workspace — ignored once real buildings exist |
 | `secrets.create` | `true` | Let Helm create the Secret from values below |
 | `secrets.existingSecret` | `""` | Name of a pre-existing Secret (skips creation) |
 | `secrets.databaseUrl` | `""` | PostgreSQL connection string (**required** when `postgresql.enabled=false`) |
@@ -186,10 +197,18 @@ All values with their defaults:
 | `persistence.size` | `10Gi` | |
 | `persistence.accessMode` | `ReadWriteOnce` | Use `ReadWriteMany` when `api.replicaCount > 1` |
 | `persistence.existingClaim` | `""` | Use a pre-existing PVC (skips creation) |
-| `postgresql.enabled` | `false` | Enable bundled Bitnami PostgreSQL (dev only) |
+| `postgresql.enabled` | `true` | Run the bundled PostgreSQL 18 server. Set `false` to use `secrets.databaseUrl` or `config.db*` |
 | `postgresql.auth.username` | `roomer` | |
-| `postgresql.auth.password` | `""` | |
+| `postgresql.auth.password` | `roomer` | **Change this.** Only applied when the database is first created |
 | `postgresql.auth.database` | `roomer` | |
+| `postgresql.server.image.repository` | `postgres` | |
+| `postgresql.server.image.tag` | `"18"` | Major-version tag; pin a minor for repeatable rollouts |
+| `postgresql.server.resources` | `{}` | Resource requests/limits for the PostgreSQL container |
+| `postgresql.primary.persistence.enabled` | `true` | Keep data on a PVC (`false` = emptyDir, data lost on restart) |
+| `postgresql.primary.persistence.size` | `10Gi` | |
+| `postgresql.primary.persistence.storageClass` | `""` | Blank = cluster default |
+| `postgresql.migration.enabled` | `true` | Migrate a chart 0.1.x Bitnami database on upgrade (see below) |
+| `postgresql.migration.timeoutSeconds` | `1800` | Time limit for the migration dump |
 | `serviceAccount.create` | `true` | |
 | `imagePullSecrets` | `[]` | Pull secrets for private registries |
 
@@ -282,18 +301,70 @@ Available metrics include Node.js process metrics (memory, CPU, event loop lag) 
 
 ## 10. Upgrading
 
-
 ```bash
-# Pull the latest chart (if consuming from a repo) or just use local path.
-helm dependency update ./charts/roomer
-
+git pull
 helm upgrade roomer ./charts/roomer \
   --namespace roomer \
   -f my-values.yaml
 ```
 
+If you installed with `--set` flags rather than a values file, use
+`--reset-then-reuse-values` to keep your settings while picking up the new
+chart's defaults. Avoid plain `--reuse-values` across chart versions: it
+freezes the old chart's defaults and drops new ones.
+
 The API container runs `prisma migrate deploy` on startup, so schema migrations
 are applied automatically. No manual migration step is required.
+
+### Upgrading from chart 0.1.x to 0.2.0 (bundled PostgreSQL leaves Bitnami)
+
+Chart 0.1.x bundled PostgreSQL through the Bitnami sub-chart, which now only
+publishes a floating `latest` tag. Chart 0.2.0 (Roomer 1.3.0) runs the
+official `postgres:18` image and **migrates the data automatically** during
+`helm upgrade`. Nothing to do if you use an external database
+(`postgresql.enabled: false`).
+
+```bash
+helm upgrade roomer ./charts/roomer -n roomer \
+  --reset-then-reuse-values --wait --timeout 15m      # or: -f my-values.yaml
+```
+
+What happens:
+
+1. A pre-upgrade Job makes the old database read-only, closes its connections
+   and `pg_dump`s it onto the new server's volume. It logs in as the
+   application user (`postgresql.auth.username`), not `postgres` — Bitnami's
+   stored `postgres-password` often drifts from the real one on long-lived
+   installs.
+2. The Bitnami StatefulSet is replaced by `<release>-postgres`, whose init
+   container restores the dump before the server first starts. If the restore
+   fails, the pod keeps failing rather than starting an empty database.
+3. The API reconnects — the Service name and credentials are unchanged.
+
+Writes are refused for roughly 15–30 seconds; no committed data is lost. Check
+the result with:
+
+```bash
+kubectl -n roomer logs job/roomer-postgres-migrate-from-bitnami
+kubectl -n roomer logs roomer-postgres-0 -c restore-migration-dump
+```
+
+Notes:
+
+- **Large databases:** raise `--timeout` (the dump runs inside it) and
+  `postgresql.migration.timeoutSeconds`.
+- **If the dump fails** the database is made writable again and the upgrade
+  aborts with the old server untouched — fix the cause and re-run the upgrade.
+- **The old volume `data-<release>-postgresql-0` is kept**, untouched and
+  read-only, so you can roll back. Delete it once you're happy:
+  `kubectl -n roomer delete pvc data-roomer-postgresql-0`. The new volume also
+  keeps the dump as `migration/roomer.dump.restored`; it's safe to delete.
+- **Rolling back:** run `helm rollback`, then straight away make the old
+  database writable again — the exact command is printed in the upgrade's
+  notes (`helm get notes roomer -n roomer`). Before upgrading again, delete the
+  finished migration Job and the stale `data-<release>-postgres-0` PVC, which
+  the notes also list.
+- **To migrate by hand** instead, set `postgresql.migration.enabled=false`.
 
 ### Upgrading from 0.2.x to 0.3.0 (pg-boss reset)
 

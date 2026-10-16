@@ -106,40 +106,55 @@ relying on this, since they may have changed since this page was written.
 
 ## Kubernetes deployments
 
-The chart runs Postgres as a StatefulSet (via the `postgresql.enabled`
-bitnami sub-chart — see [[Kubernetes Deployment]]) with its own PVC, plus a
-separate PVC for uploads.
+With `postgresql.enabled=true` (the default) the chart runs PostgreSQL 18 from
+the official `postgres` image as a `<release>-postgres` StatefulSet with its
+own PVC, plus a separate PVC for uploads — see [[Kubernetes Deployment]]. The
+chart doesn't schedule backups itself.
 
 ```bash
-# Postgres dump — replace <release> with your Helm release name.
-# Connect as the app's own DB user (POSTGRES_USER on the postgres pod's env,
-# "roomer" by default) — NOT the "postgres" superuser. This chart's bitnami
-# postgres sub-chart doesn't enable password auth for "postgres" over the
-# local socket, only for the app user; `pg_dump -U postgres` fails with
-# "password authentication failed" even with the correct postgres-password
-# secret. `-U <POSTGRES_USER>` with the `password` secret key works.
-kubectl exec -n roomer <release>-postgresql-0 -- \
-  bash -c 'PGPASSWORD="$(cat /opt/bitnami/postgresql/secrets/password)" pg_dump -U roomer -d roomer --format=custom' \
+# Postgres dump — replace <release> with your Helm release name ("roomer" by
+# default). Local socket connections inside the pod need no password.
+kubectl exec -n roomer <release>-postgres-0 -c postgresql -- \
+  pg_dump -U roomer -d roomer --format=custom \
   > roomer-$(date +%Y%m%d-%H%M%S).dump
 
 # Uploads — copy out of the PVC via the running API pod
 kubectl cp -n roomer <api-pod-name>:/app/uploads ./roomer-uploads-backup/
 ```
 
+> **Chart 0.1.x (Bitnami sub-chart, Roomer 1.2.x and earlier):** the pod was
+> `<release>-postgresql-0` and needed the app user's password from the mounted
+> secret — dump as the app user, not `postgres`, whose stored password often
+> drifts from the real one:
+> `kubectl exec -n roomer <release>-postgresql-0 -- bash -c 'PGPASSWORD="$(cat /opt/bitnami/postgresql/secrets/password)" pg_dump -U roomer -d roomer --format=custom' > roomer.dump`
+
 **If you already run [Velero](https://velero.io/)** in the cluster, hook
 Roomer's backups into your existing Velero schedule instead of a separate
 cron job. A raw PVC snapshot of a live Postgres data directory isn't safely
-restorable on its own — Velero's pattern is a
-[pre-backup hook](https://velero.io/docs/main/backup-hooks/) that runs
-`pg_dump` to a file just before the snapshot/restic backup captures the
-volume, so what's captured is always a consistent dump rather than a
-mid-write snapshot. Add a `pre.hook.backup.velero.io/command` annotation
-(running the `pg_dump` command above) via the postgres sub-chart's
-`postgresql.primary.podAnnotations` value, and a
-`backup.velero.io/backup-volumes` annotation on the uploads volume's pod.
-This isn't a first-class `values.yaml` toggle in the chart — most
-self-hosted Roomer deployments don't run Velero, and the annotations above
-are enough to wire in for the ones that do.
+restorable on its own, so run `pg_dump` as a
+[pre-backup hook](https://velero.io/docs/main/backup-hooks/) first and back up
+the dump rather than the live data directory. The chart doesn't expose pod
+annotations for the database, so define the hook in the `Backup`/`Schedule`
+spec itself:
+
+```yaml
+spec:
+  hooks:
+    resources:
+      - name: roomer-pg-dump
+        includedNamespaces: [roomer]
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/component: postgresql
+        pre:
+          - exec:
+              container: postgresql
+              command: ["sh", "-c", "pg_dump -U roomer -d roomer --format=custom -f /var/lib/postgresql/backup.dump"]
+              timeout: 10m
+```
+
+The dump lands on the database PVC next to the data directory, so include
+that volume in the backup; it's what you restore from, not the live files.
 
 ## Restore runbook
 
@@ -153,6 +168,11 @@ are enough to wire in for the ones that do.
    docker compose exec -T postgres pg_restore \
      -U "${POSTGRES_USER:-roomer}" -d "${POSTGRES_DB:-roomer}" \
      --clean --if-exists < roomer-20260101-020000.dump
+   ```
+   On Kubernetes, stream the dump into the database pod:
+   ```bash
+   kubectl exec -i -n roomer <release>-postgres-0 -c postgresql -- \
+     pg_restore -U roomer -d roomer --clean --if-exists < roomer-20260101-020000.dump
    ```
    `--clean --if-exists` drops existing objects first so the restore doesn't
    collide with whatever's currently in the target DB.

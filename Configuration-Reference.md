@@ -85,7 +85,7 @@ zones, desks, and test user).
 |---|---|---|
 | `ROOMER_SEED_ADMIN_EMAIL` | `admin@roomer.local` | Email address for the super-admin account created by the core seed. |
 | `ROOMER_SEED_ADMIN_PASSWORD` | *(random)* | Password for the super-admin account. If unset, a cryptographically random password is generated at seed time and printed **once** to stdout — check the container logs. |
-| `ROOMER_SEED_DEMO_DATA` | `false` | When `"true"`, runs the demo seed: renames the organisation to "Acme Corp", creates building "Acme HQ" with a floor, two zones and six sample desks, and creates a test user. Set to `false` before any real production boot. |
+| `ROOMER_SEED_DEMO_DATA` | `false` | When `"true"`, runs the demo seed: creates building "Acme HQ" with a floor, two zones and six sample desks, creates a test user, and renames the organisation to "Acme Corp" if it still has its default name. Only applied to an empty workspace — ignored once any other building exists, so it's safe to leave on, but there's no reason to in production. |
 | `ROOMER_SEED_USER_PASSWORD` | *(random)* | Password for the demo test user (`user@roomer.local`). Only used when `ROOMER_SEED_DEMO_DATA=true`. Same random-fallback behaviour as `ROOMER_SEED_ADMIN_PASSWORD`. |
 
 ## Web environment variables (`apps/web`)

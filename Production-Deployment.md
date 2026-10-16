@@ -86,8 +86,11 @@ password instead. Either way, **change it immediately** after first login via
 the profile menu.
 
 If you want starter demo content (building, floor, desks, a test user), set
-`ROOMER_SEED_DEMO_DATA=true` in your `.env` before first start. (For an existing
-deployment, run `docker compose exec api npx prisma db seed` with that var set.)
+`ROOMER_SEED_DEMO_DATA=true` in your `.env` before first start. Demo data is
+only ever added to an empty workspace: once any real building exists the flag
+is ignored, so it can't mix demo desks and a test login into live data. To add
+it to a deployment that has no buildings yet, run
+`docker compose exec -e ROOMER_SEED_DEMO_DATA=true api node seed.js`.
 
 ## Build from source
 
