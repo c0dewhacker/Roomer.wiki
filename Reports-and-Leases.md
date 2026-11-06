@@ -109,17 +109,18 @@ alerting on renewal dates. It's a filing cabinet.
 | `DELETE /api/v1/leases/:id` | Delete the lease **and all attached documents** (DB rows + disk files). |
 | `POST /api/v1/leases/:id/documents` | Upload one document (see below). |
 | `GET /api/v1/leases/:id/documents/:docId` | Stream the document back with `Content-Disposition: attachment`. |
-| `DELETE /api/v1/leases/:id/documents/:docId` | Remove a document (DB row + disk file). |
+| `DELETE /api/v1/leases/:id/documents/:docId` | Remove a document (DB row + stored file). |
 
 All lease endpoints require **SUPER_ADMIN**.
 
 ### Lease documents
 
-Attachments are stored on disk under Roomer's configured storage directory
-(`STORAGE_DIR`, see [[Production Deployment]]) in the layout:
+Attachments are stored under Roomer's file storage — on disk under
+`ROOMER_FILE_STORAGE_PATH`, or in the bucket when `ROOMER_STORAGE_BACKEND=s3`
+(see [[Configuration Reference]]) — in the layout:
 
 ```
-<STORAGE_DIR>/leases/<leaseId>/<epoch-millis>-<sanitised-filename>
+<storage root>/leases/<leaseId>/<epoch-millis>-<sanitised-filename>
 ```
 
 - `epoch-millis` is `Date.now()` at upload time — guarantees uniqueness even

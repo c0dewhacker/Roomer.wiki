@@ -58,8 +58,70 @@ All take the string `"true"` / `"false"`; anything else is treated as `false`.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ROOMER_FILE_STORAGE_PATH` | `./uploads` | Directory for floor plans, floor-plan thumbnails, branding images, and lease documents. Should be an absolute path on a persistent volume in production. The Docker image uses `/app/uploads`. Paths are sandboxed — requests escaping this root return `400`. |
+| `ROOMER_STORAGE_BACKEND` | `local` | Where uploaded files live: `local` (under `ROOMER_FILE_STORAGE_PATH`) or `s3` (an S3-compatible bucket). See [S3 file storage](#s3-file-storage) below. |
+| `ROOMER_FILE_STORAGE_PATH` | `./uploads` | Directory for floor plans, floor-plan thumbnails, branding images, asset category icons and lease documents when `ROOMER_STORAGE_BACKEND=local`. Should be an absolute path on a persistent volume in production. The Docker image uses `/app/uploads`. Paths are sandboxed — requests escaping this root return `400`. |
 | `ROOMER_MAX_FILE_SIZE_MB` | `20` | Per-file upload limit (multipart). Anything larger is rejected by Fastify before hitting a route. |
+| `ROOMER_S3_BUCKET` | — | Bucket name. **Required** when `ROOMER_STORAGE_BACKEND=s3`. |
+| `ROOMER_S3_REGION` | `us-east-1` | Bucket region. |
+| `ROOMER_S3_ENDPOINT` | — | Endpoint for S3-compatible services (MinIO, Ceph RGW, Garage, Cloudflare R2, …). Leave unset for AWS S3. Must be a URL. |
+| `ROOMER_S3_FORCE_PATH_STYLE` | `false` | Put the bucket in the URL path rather than the hostname. Most self-hosted services need `true`. |
+| `ROOMER_S3_ACCESS_KEY_ID` / `ROOMER_S3_SECRET_ACCESS_KEY` | — | Static credentials — set both or neither. With neither, the AWS default credential chain is used (`AWS_*` env vars, IRSA / EKS Pod Identity, instance profile). |
+| `ROOMER_S3_PREFIX` | — | Optional key prefix, so one bucket can hold several installs. |
+
+#### S3 file storage
+
+With `ROOMER_STORAGE_BACKEND=s3` (Roomer 1.4.0+), uploads go to an
+S3-compatible bucket instead of local disk. The API can then run as several
+replicas without a shared ReadWriteMany volume, and the bucket's own
+durability covers backups of uploaded files.
+
+- **Files are still served through the API.** Permission checks, URLs and
+  security headers are unchanged, and the bucket can (and should) stay
+  private — there are no presigned redirects.
+- **Permissions:** the API needs `s3:GetObject`, `s3:PutObject` and
+  `s3:DeleteObject` on the bucket, plus `s3:ListBucket` so the startup check
+  can tell a missing bucket from a permissions problem.
+- **Fails fast:** the API checks the bucket at startup and refuses to start
+  with a clear reason (missing bucket, access denied, no credentials) rather
+  than failing on the first upload.
+- **Object keys are the relative paths the database already stores**, so
+  switching backends needs no database change — only a file copy.
+
+```bash
+# Docker Compose (.env)
+ROOMER_STORAGE_BACKEND=s3
+ROOMER_S3_BUCKET=roomer-uploads
+ROOMER_S3_ENDPOINT=http://minio:9000     # omit for AWS S3
+ROOMER_S3_FORCE_PATH_STYLE=true          # most self-hosted services
+ROOMER_S3_ACCESS_KEY_ID=...
+ROOMER_S3_SECRET_ACCESS_KEY=...
+```
+
+For Helm, see the `storage.*` values in [[Kubernetes Deployment]].
+
+**Moving an existing install from local disk to S3.** The API image
+includes a copy command that skips anything already in the bucket at the
+same size, so it's safe to run more than once:
+
+1. Copy while still on local storage, passing the S3 settings for this one run:
+   ```bash
+   docker compose exec -e ROOMER_S3_BUCKET=roomer-uploads -e ROOMER_S3_ENDPOINT=http://minio:9000 \
+     -e ROOMER_S3_FORCE_PATH_STYLE=true -e ROOMER_S3_ACCESS_KEY_ID=... -e ROOMER_S3_SECRET_ACCESS_KEY=... \
+     api node dist/scripts/copy-uploads-to-s3.js          # add --dry-run to preview
+   ```
+   On Kubernetes, `kubectl exec` can't set environment variables, so prefix
+   the command with `env`:
+   `kubectl -n roomer exec deploy/roomer-api -- env ROOMER_S3_BUCKET=... ROOMER_S3_ENDPOINT=... ROOMER_S3_FORCE_PATH_STYLE=true ROOMER_S3_ACCESS_KEY_ID=... ROOMER_S3_SECRET_ACCESS_KEY=... node dist/scripts/copy-uploads-to-s3.js`
+   (the Deployment is `<release>-api` when the release name contains
+   "roomer", otherwise `<release>-roomer-api`).
+2. Switch to `ROOMER_STORAGE_BACKEND=s3` and restart (Helm: set
+   `storage.backend: s3`, keeping `persistence.enabled: true` for now).
+3. Run the copy once more to pick up anything uploaded in between — the S3
+   settings are now in the environment:
+   `docker compose exec api node dist/scripts/copy-uploads-to-s3.js`. With
+   Helm, the upgrade's notes print the exact `kubectl exec` command.
+4. Check floor plans and branding still load, then drop the local volume
+   (Helm: `persistence.enabled: false`).
 
 ### Email (SMTP)
 

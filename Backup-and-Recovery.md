@@ -4,7 +4,9 @@ Roomer's persistent state lives in two places, both of which need backing up:
 
 - **PostgreSQL** — every booking, user, asset, floor plan record, webhook config, etc.
 - **The uploads volume** (`uploads_data` in Compose, `/app/uploads` in the
-  container) — floor plan images/PDFs/DXF files and lease documents.
+  container) — floor plan images/PDFs/DXF files and lease documents. With
+  `ROOMER_STORAGE_BACKEND=s3` these live in the bucket instead — see Option 2
+  below.
 
 Losing the database loses all structured data. Losing the uploads volume
 leaves every floor plan and lease document referenced-but-missing — the
@@ -98,11 +100,16 @@ rclone sync "$MOUNTPOINT/" remote:roomer-backups/uploads/
 
 ### Option 2: migrate to S3-compatible object storage
 
-If durability matters more than the simplicity of a local volume, point
-Roomer's file storage at S3-compatible storage instead of a local path and
-let the storage backend's own durability/replication do the work — see
-[[Configuration Reference]] for current file-storage backend options before
-relying on this, since they may have changed since this page was written.
+If durability matters more than the simplicity of a local volume, set
+`ROOMER_STORAGE_BACKEND=s3` (Roomer 1.4.0+) and let the bucket's own
+durability and replication do the work. [[Configuration Reference]] covers
+the settings and the `copy-uploads-to-s3` command for moving existing files.
+
+A bucket isn't a backup on its own: turn on **object versioning** (or the
+service's equivalent) so a deleted or overwritten file can be recovered, and
+replicate it elsewhere if you need off-site copies. Object keys are the
+relative paths stored in the database, so a database restore still pairs
+with the bucket as long as the objects from that point in time still exist.
 
 ## Kubernetes deployments
 

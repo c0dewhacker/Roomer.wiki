@@ -115,7 +115,8 @@ For production you almost certainly want both on durable storage. Ways to do it:
 
 - **External volume** — create the volume ahead of time (`docker volume create roomer_db`) and reference it in `docker-compose.override.yaml`.
 - **Bind mount** — replace the named volume with `./data/db:/var/lib/postgresql`. Ensure the directory is owned by uid `999` (the postgres user inside the image).
-- **Network storage** — for multi-host deployments point `uploads_data` at NFS/S3-FUSE/rclone so the API can scale horizontally.
+- **Network storage** — for multi-host deployments point `uploads_data` at NFS/EFS so the API can scale horizontally.
+- **S3-compatible bucket** — set `ROOMER_STORAGE_BACKEND=s3` to keep uploads in a bucket instead of `uploads_data` (Roomer 1.4.0+). See [[Configuration Reference]] for settings and how to move existing files over.
 
 ## Scaling the API horizontally
 
@@ -128,9 +129,11 @@ Requirements for adding a second API replica:
 1. **Same `ROOMER_SESSION_SECRET`** on every replica.
 2. **Same `ROOMER_ENCRYPTION_KEY`** on every replica (used to decrypt auth provider secrets from the DB).
 3. **Shared `ROOMER_DATABASE_URL`** — all replicas point at the same Postgres.
-3. **Shared `FILE_STORAGE_PATH`** — replace the local `uploads_data` volume
-   with network storage (NFS, S3-FUSE, EFS, etc.) so every replica can read
-   and write floor plans, lease documents and branding images.
+4. **Shared uploads** — every replica must read and write the same floor
+   plans, lease documents and branding images. Either set
+   `ROOMER_STORAGE_BACKEND=s3` (see [[Configuration Reference]]), or replace
+   the local `uploads_data` volume behind `ROOMER_FILE_STORAGE_PATH` with
+   network storage (NFS, EFS, etc.).
 
 Revoked JWTs (from logout) are stored in the `RevokedToken` table, which is
 shared via Postgres, so logout propagates across replicas.

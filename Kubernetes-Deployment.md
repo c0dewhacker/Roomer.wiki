@@ -150,8 +150,8 @@ All values with their defaults:
 | Value | Default | Description |
 |---|---|---|
 | `api.image.repository` | `c0dewhacker/roomer-api` | API image |
-| `api.image.tag` | `latest` | Image tag; set to `""` to use the chart's appVersion, or pin a release such as `1.3.0` |
-| `api.replicaCount` | `1` | API replicas (see storage note below for >1) |
+| `api.image.tag` | `latest` | Image tag; set to `""` to use the chart's appVersion, or pin a release such as `1.4.1` |
+| `api.replicaCount` | `1` | API replicas (see [Scaling](#8-scaling-beyond-one-api-replica) for >1) |
 | `api.resources.requests.cpu` | `100m` | |
 | `api.resources.requests.memory` | `256Mi` | |
 | `api.resources.limits.cpu` | `500m` | |
@@ -192,10 +192,20 @@ All values with their defaults:
 | `secrets.smtpUser` | `""` | SMTP username |
 | `secrets.smtpPass` | `""` | SMTP password |
 | `secrets.seedAdminPassword` | `""` | Admin password (random + logged if empty) |
-| `persistence.enabled` | `true` | Create PVC for `/app/uploads` |
+| `secrets.s3AccessKeyId` / `secrets.s3SecretAccessKey` | `""` | S3 credentials for `storage.backend=s3`, stored in the chart's Secret. Set both or neither; leave empty to use `storage.s3.existingSecret` or the pod's own identity |
+| `storage.backend` | `local` | Where uploads live: `local` (the uploads PVC below) or `s3` (an S3-compatible bucket). Chart 0.3.0+ |
+| `storage.s3.bucket` | `""` | Bucket name (**required** when `storage.backend=s3`) |
+| `storage.s3.region` | `us-east-1` | |
+| `storage.s3.endpoint` | `""` | Custom endpoint for S3-compatible services, e.g. `http://minio.minio:9000`. Empty for AWS S3 |
+| `storage.s3.forcePathStyle` | `false` | `true` for most self-hosted services |
+| `storage.s3.prefix` | `""` | Optional key prefix, so one bucket can hold several installs |
+| `storage.s3.existingSecret` | `""` | A Secret you manage that holds the S3 keys (Rook/Ceph ObjectBucketClaim, MinIO tenant, External Secrets, Sealed Secrets, …) |
+| `storage.s3.accessKeyIdKey` | `AWS_ACCESS_KEY_ID` | Key name inside `storage.s3.existingSecret` |
+| `storage.s3.secretAccessKeyKey` | `AWS_SECRET_ACCESS_KEY` | Key name inside `storage.s3.existingSecret` |
+| `persistence.enabled` | `true` | Create PVC for `/app/uploads`. With `storage.backend=s3`, keep it until existing files are copied to the bucket, then set `false` |
 | `persistence.storageClass` | `""` | Storage class (blank = cluster default) |
 | `persistence.size` | `10Gi` | |
-| `persistence.accessMode` | `ReadWriteOnce` | Use `ReadWriteMany` when `api.replicaCount > 1` |
+| `persistence.accessMode` | `ReadWriteOnce` | Use `ReadWriteMany` when `api.replicaCount > 1` with `storage.backend=local` |
 | `persistence.existingClaim` | `""` | Use a pre-existing PVC (skips creation) |
 | `postgresql.enabled` | `true` | Run the bundled PostgreSQL 18 server. Set `false` to use `secrets.databaseUrl` or `config.db*` |
 | `postgresql.auth.username` | `roomer` | |
@@ -256,7 +266,40 @@ secrets:
 ```
 
 The Secret must contain these keys: `ROOMER_DATABASE_URL`, `ROOMER_SESSION_SECRET`, `ROOMER_ENCRYPTION_KEY`. Optional
-keys: `ROOMER_SMTP_USER`, `ROOMER_SMTP_PASS`, `ROOMER_SEED_ADMIN_PASSWORD`, `ROOMER_SEED_USER_PASSWORD`.
+keys: `ROOMER_SMTP_USER`, `ROOMER_SMTP_PASS`, `ROOMER_SEED_ADMIN_PASSWORD`, `ROOMER_SEED_USER_PASSWORD`,
+`ROOMER_S3_ACCESS_KEY_ID`, `ROOMER_S3_SECRET_ACCESS_KEY`.
+
+### S3 file storage
+
+Set `storage.backend: s3` to keep uploads in an S3-compatible bucket (see
+[[Configuration Reference]] for how it works, required permissions and how to
+move an existing install over):
+
+```yaml
+storage:
+  backend: s3
+  s3:
+    bucket: roomer-uploads
+    endpoint: http://minio.minio:9000    # omit for AWS S3
+    forcePathStyle: true
+```
+
+The chart takes S3 credentials in **one** of three ways:
+
+- `secrets.s3AccessKeyId` / `secrets.s3SecretAccessKey`, stored in the
+  chart's Secret.
+- `storage.s3.existingSecret`: the name of a Secret you manage. Keys default
+  to `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (what ObjectBucketClaims
+  and MinIO tenants write); change them with `storage.s3.accessKeyIdKey` /
+  `storage.s3.secretAccessKeyKey`. Pods aren't restarted when that Secret
+  changes — roll the API deployment after rotating keys.
+- Neither, so the API uses the pod's own identity. For IRSA, add the
+  `eks.amazonaws.com/role-arn` annotation under `serviceAccount.annotations`;
+  EKS Pod Identity and EC2 instance roles need nothing in the chart.
+
+The chart fails at render time on ambiguous credentials: only one of the two
+keys set, keys in values *and* `storage.s3.existingSecret`, or keys in values
+with `secrets.create=false` (put them in `secrets.existingSecret` instead).
 
 ## 8. Scaling beyond one API replica
 
@@ -264,11 +307,15 @@ The API is stateless for authentication (JWT cookies signed with
 `SESSION_SECRET`). To run multiple replicas:
 
 1. Set `api.replicaCount: 2` (or use `api.autoscaling.enabled: true`).
-2. Switch `persistence.accessMode` to `ReadWriteMany` and choose a storage class
-   that supports it (NFS, AWS EFS `efs.csi.aws.com`, GCP Filestore, etc.).
+2. Give every replica access to the same uploads, either:
+   - **S3 (simplest):** set `storage.backend: s3` (see [S3 file
+     storage](#s3-file-storage)) and `persistence.enabled: false`, or
+   - **Shared volume:** keep `storage.backend: local`, switch
+     `persistence.accessMode` to `ReadWriteMany` and choose a storage class
+     that supports it (NFS, AWS EFS `efs.csi.aws.com`, GCP Filestore, etc.).
 
-Without a `ReadWriteMany` volume, the second API pod will fail to start because
-the `ReadWriteOnce` PVC is already bound to the first node.
+With local storage and a `ReadWriteOnce` volume, the second API pod will fail
+to start because the PVC is already bound to the first node.
 
 ## 9. Health probes and Prometheus metrics
 
